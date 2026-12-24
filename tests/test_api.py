@@ -10,7 +10,7 @@ client = TestClient(app)
 
 @pytest.fixture
 def customers() -> list[dict]:
-    return pd.read_csv("data/synthetic_customers.csv").to_dict("records")
+    return pd.read_csv("data/portfolio.csv").head(10).to_dict("records")
 
 
 def test_health():

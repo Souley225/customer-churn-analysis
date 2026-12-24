@@ -11,4 +11,4 @@ __pycache__/
 .idea/
 
 data/*
-!data/synthetic_customers.csv
+!data/portfolio.csv

@@ -15,7 +15,7 @@ def model() -> ChurnModel:
 
 @pytest.fixture
 def customers() -> pd.DataFrame:
-    return pd.read_csv("data/synthetic_customers.csv")
+    return pd.read_csv("data/portfolio.csv").head(10)
 
 
 def test_explanation_adds_up_to_the_prediction(model, customers):

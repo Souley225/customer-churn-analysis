@@ -6,10 +6,15 @@ Un opérateur télécom perd un quart de ses clients. Ce projet estime le risque
 
 ## Ce que montre l'application
 
-- **Un client** : son risque, les points que chaque caractéristique ajoute ou retire, et le risque prévu avec chaque offre (contrat d'un an, paiement automatique, etc.).
-- **Un fichier** : une liste de clients classés du plus au moins risqué, avec le premier facteur de risque de chacun.
-- **Ce que le modèle a appris** : les variables qui comptent le plus, et la comparaison entre départs réels et prévus dans chaque groupe.
-- **Fiabilité** : les mesures sur des clients que le modèle n'a pas vus.
+| Page | Question |
+| --- | --- |
+| Scorer un client | Quel est son risque, d'où vient-il, et comment change-t-il avec chaque offre ? |
+| Scorer un fichier | Quel est le score de chaque client d'un fichier CSV, et pourquoi ? |
+| Qui appeler | Selon le nombre d'appels possibles, quels clients choisir, et combien d'appels sont rentables ? |
+| Où ça part | Quels contrats, quels services et quelle ancienneté concentrent le revenu perdu ? |
+| Fiabilité | Les prévisions sont-elles justes, dans l'ensemble et dans chaque groupe ? |
+
+Sans fichier chargé, les pages utilisent les 1 409 clients de test. Les scores et la liste d'appels se téléchargent en CSV.
 
 ## Résultats
 
@@ -21,7 +26,9 @@ Mesures sur 1 409 clients de test :
 | Erreur des probabilités (score de Brier, plus bas = mieux) | 0,166 | **0,136** |
 | Qualité du classement (AUC) | 0,844 | 0,846 |
 
-En contactant les 20 % de clients les plus risqués, on touche 51 % de ceux qui vont partir.
+En contactant les 20 % de clients les plus risqués, on touche 51 % de ceux qui vont partir. En les classant par revenu menacé, la même liste couvre 55 % du revenu perdu.
+
+Les clients fibre sans engagement représentent 40 % du revenu et 70 % du revenu perdu.
 
 ## Méthode
 
@@ -46,6 +53,7 @@ pip install -r requirements-dev.txt
 python -m src.data        # télécharge les données
 python -m src.model       # entraîne le modèle
 python -m src.evaluate    # mesure ses résultats
+python -m src.portfolio   # prépare les clients de test pour l'interface
 pytest
 
 streamlit run src/ui/app.py    # interface
@@ -69,8 +77,9 @@ L'API reçoit une liste de clients sur `POST /predict` et renvoie, pour chacun, 
 | `src/data.py` | données, contrôle des valeurs, libellés |
 | `src/model.py` | modèle, explications, comparaison des offres |
 | `src/evaluate.py` | mesures sur les clients de test |
+| `src/portfolio.py` | priorités d'appel, revenu menacé, pertes par groupe |
 | `src/api.py`, `src/ui/app.py` | API FastAPI et interface Streamlit |
 
 ## Données et licence
 
-Jeu de données [Telco Customer Churn](https://github.com/IBM/telco-customer-churn-on-icp4d) publié par IBM : 7 043 clients d'un opérateur fictif en Californie. Le code est sous licence [MIT](LICENSE).
+Jeu de données [Telco Customer Churn](https://github.com/IBM/telco-customer-churn-on-icp4d) publié par IBM : 7 043 clients d'un opérateur fictif en Californie, sous licence Apache 2.0. `python -m src.data` télécharge le fichier complet ; les 1 409 clients de test sont fournis dans `data/portfolio.csv`. Le code est sous licence [MIT](LICENSE).

@@ -15,10 +15,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from src.data import CATEGORIES, clean, describe, label  # noqa: E402
 from src.evaluate import RESULTS  # noqa: E402
 from src.model import RISK_LEVELS, ChurnModel, risk_level  # noqa: E402
+from src.portfolio import (  # noqa: E402
+    PORTFOLIO,
+    campaign,
+    capture,
+    interval,
+    rank,
+    score,
+    segments,
+)
 
-INK, MUTED, GRID = "#111111", "#6B6B6B", "#E4DFD6"
-RAISES, LOWERS = "#B3261E", "#2F6DB5"
-SAMPLE = Path("data/synthetic_customers.csv")
+INK, MUTED, RULE = "#0E2A35", "#56707A", "#D5DFE3"
+PETROL, ORANGE, PALE = "#0B4F5E", "#F26419", "#A9C0C7"
 SHOWN_FACTORS = 7
 INTERNET_OPTIONS = [
     "OnlineSecurity",
@@ -28,6 +36,23 @@ INTERNET_OPTIONS = [
     "StreamingTV",
     "StreamingMovies",
 ]
+
+STYLE = f"""<style>
+.block-container {{max-width:1160px; padding-top:4.5rem}}
+h1 {{font-size:clamp(1.9rem,4.6vw,2.9rem)!important; letter-spacing:-.02em}}
+h2 {{font-size:1.45rem!important; padding-top:1.4rem!important}}
+.st-key-hero {{background:{PETROL}; border-radius:14px; padding:1.4rem 1.5rem 1rem}}
+.st-key-hero * {{color:#fff}}
+.figures {{display:flex; flex-wrap:wrap; gap:.6rem 2.2rem; align-items:flex-end}}
+.figures b {{font:700 1.75rem/1.1 'Bricolage Grotesque'; display:block}}
+.figures div:first-child b {{font-size:3.4rem; line-height:1}}
+.figures span {{font-size:.95rem; max-width:13.5rem; display:block; opacity:.92}}
+.call {{border-left:5px solid {ORANGE}; background:#fff; padding:.8rem 1.1rem}}
+.call b {{color:{INK}}}
+</style>"""
+
+
+# Données ----------------------------------------------------------------------------------
 
 
 @st.cache_resource
@@ -40,26 +65,58 @@ def load_results() -> dict[str, Any]:
     return json.loads(RESULTS.read_text(encoding="utf-8"))
 
 
+def customers() -> pd.DataFrame:
+    """Le fichier chargé par l'utilisateur, sinon les clients de démonstration."""
+    if "customers" not in st.session_state:
+        st.session_state["customers"] = pd.read_csv(PORTFOLIO)
+    return st.session_state["customers"]
+
+
+@st.cache_data
+def score_portfolio(frame: pd.DataFrame) -> pd.DataFrame:
+    return score(frame, load_model())
+
+
+# Mise en forme ----------------------------------------------------------------------------
+
+
+def number(value: float, digits: int = 0) -> str:
+    text = f"{value:,.{digits}f}".replace(",", "\u202f").replace(".", ",")
+    return text.replace("-", "\u2212")
+
+
 def percent(value: float, digits: int = 0) -> str:
-    return f"{100 * value:.{digits}f} %".replace(".", ",")
+    return number(100 * value, digits) + "\u00a0%"
 
 
 def points(value: float) -> str:
-    return f"{100 * value:+.1f} pts".replace(".", ",").replace("-", "−")
+    return ("+" if value > 0 else "") + number(100 * value, 1) + " pts"
+
+
+def dollars(value: float) -> str:
+    return number(value) + "\u00a0$"
+
+
+def figures(*items: tuple[str, str]) -> None:
+    cells = "".join(f"<div><b>{value}</b><span>{text}</span></div>" for value, text in items)
+    st.html(f'<div class="figures">{cells}</div>')
 
 
 def show(fig: go.Figure, height: int, **layout: Any) -> None:
     fig.update_layout(
         height=height,
         margin={"l": 0, "r": 10, "t": 10, "b": 0},
-        font={"size": 14, "color": INK},
-        separators=", ",
+        font={"family": "Public Sans", "size": 14, "color": INK},
+        separators=",\u202f",
         dragmode=False,
-        legend={"orientation": "h", "y": 1.02, "yanchor": "bottom", "x": 0},
-        **layout,
+        showlegend=False,
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        hoverlabel={"bgcolor": INK, "font": {"color": "#FFFFFF"}},
     )
-    fig.update_xaxes(gridcolor=GRID, zeroline=False, tickfont_color=MUTED)
-    fig.update_yaxes(gridcolor=GRID, zeroline=False, automargin=True)
+    fig.update_xaxes(gridcolor=RULE, zeroline=False, automargin=True)
+    fig.update_yaxes(gridcolor=RULE, zeroline=False, automargin=True)
+    fig.update_layout(**layout)
     st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
 
 
@@ -83,6 +140,11 @@ def horizontal_bars(values: pd.Series, texts: list[str], colors: str | list[str]
     return fig
 
 
+# Page 1 : scorer un client -----------------------------------------------------------------------
+
+BY_HAND, FROM_LIST = "Je saisis ses informations", "Je le choisis dans la liste"
+
+
 def customer_form() -> pd.DataFrame:
     """Fiche client en trois groupes : abonnement, services, profil."""
 
@@ -93,26 +155,27 @@ def customer_form() -> pd.DataFrame:
     def pick(title: str, columns: list[str], default: list[str]) -> list[str]:
         return st.pills(title, columns, selection_mode="multi", default=default, format_func=label)
 
-    st.markdown("**Abonnement**")
-    left, right = st.columns(2)
+    left, middle, right = st.columns(3, gap="large")
+    left.markdown("**Abonnement**")
     with left:
         customer: dict[str, Any] = {"tenure": st.slider("Ancienneté (mois)", 0, 72, 5)}
-        online_bill = st.checkbox(label("PaperlessBilling"), value=True)
-    with right:
         customer["Contract"] = choose("Contract")
         customer["PaymentMethod"] = choose("PaymentMethod")
+        online_bill = st.checkbox(label("PaperlessBilling"), value=True)
 
-    st.markdown("**Services**")
-    customer["InternetService"] = choose("InternetService", 2)
-    options = INTERNET_OPTIONS if customer["InternetService"] != "No" else []
-    chosen = pick(
-        "Options souscrites", ["PhoneService", "MultipleLines", *options], ["PhoneService"]
-    )
+    with middle:
+        st.markdown("**Services**")
+        customer["InternetService"] = choose("InternetService", 2)
+        options = INTERNET_OPTIONS if customer["InternetService"] != "No" else []
+        chosen = pick(
+            "Options souscrites", ["PhoneService", "MultipleLines", *options], ["PhoneService"]
+        )
     if "PhoneService" not in chosen:
         chosen = [column for column in chosen if column != "MultipleLines"]
 
-    st.markdown("**Profil**")
-    chosen = [*chosen, *pick("Situation", ["SeniorCitizen", "Dependents"], [])]
+    with right:
+        st.markdown("**Profil**")
+        chosen = [*chosen, *pick("Situation", ["SeniorCitizen", "Dependents"], [])]
     if online_bill:
         chosen.append("PaperlessBilling")
     for column in CATEGORIES:
@@ -120,12 +183,20 @@ def customer_form() -> pd.DataFrame:
     return pd.DataFrame([customer])
 
 
-def render_risk(customer: pd.DataFrame) -> None:
+def render_risk(customer: pd.DataFrame, portfolio: pd.DataFrame) -> None:
     risk = float(load_model().predict(customer)[0])
-    left, right = st.columns(2)
-    left.metric("Risque de départ de ce client", percent(risk))
-    right.metric("Niveau", risk_level(risk).capitalize())
-    st.progress(risk)
+    with st.container(key="hero"):
+        items = [
+            (percent(risk), f"de risque de départ, niveau {risk_level(risk)}"),
+            (
+                percent((portfolio["risk"] < risk).mean()),
+                "des clients du portefeuille ont un risque plus faible",
+            ),
+        ]
+        if "MonthlyCharges" in customer:
+            revenue = float(customer["MonthlyCharges"].iloc[0])
+            items.append((dollars(risk * revenue), f"menacés sur {dollars(revenue)} par mois"))
+        figures(*items)
 
 
 def render_explanation(customer: pd.DataFrame) -> None:
@@ -141,16 +212,44 @@ def render_explanation(customer: pd.DataFrame) -> None:
     main.index = pd.Index([describe(str(name), values[name]) for name in main.index])
     main[f"{len(effects) - SHOWN_FACTORS} autres critères"] = effects.iloc[SHOWN_FACTORS:].sum()
     fig = horizontal_bars(
-        main, [points(v) for v in main], [RAISES if v > 0 else LOWERS for v in main]
+        main, [points(v) for v in main], [ORANGE if v > 0 else PETROL for v in main]
     )
     fig.add_vline(x=0, line={"color": INK, "width": 1})
     reach = main.abs().max() * 1.35
     fig.update_xaxes(range=[min(main.min() * 1.35, -reach / 3), max(main.max() * 1.35, reach / 3)])
     st.html(
-        f"<span style='color:{RAISES}'>■</span> augmente le risque &emsp;"
-        f"<span style='color:{LOWERS}'>■</span> réduit le risque"
+        f"<span style='color:{ORANGE}'>■</span> augmente le risque &emsp;"
+        f"<span style='color:{PETROL}'>■</span> réduit le risque"
     )
     show(fig, 380)
+
+
+def render_tenure(customer: pd.DataFrame) -> None:
+    st.markdown("**Et s'il reste ?** Son risque prévu au fil des mois, sans rien changer d'autre.")
+    months = pd.Series(range(73), name="tenure")
+    path = customer.loc[customer.index.repeat(len(months))].reset_index(drop=True)
+    risks = 100 * load_model().predict(path.assign(tenure=months))
+    now = min(int(clean(customer)["tenure"].iloc[0]), 72)
+    fig = go.Figure(
+        go.Scatter(
+            x=months,
+            y=risks,
+            line={"color": PETROL, "width": 3},
+            hovertemplate="%{x} mois : %{y:.0f} %<extra></extra>",
+        )
+    )
+    fig.add_scatter(
+        x=[now],
+        y=[risks[now]],
+        mode="markers+text",
+        marker={"size": 13, "color": ORANGE},
+        text=["aujourd'hui"],
+        textposition="top right" if now < 50 else "top left",
+        hoverinfo="skip",
+    )
+    fig.update_xaxes(title="Ancienneté (mois)", showgrid=False)
+    fig.update_yaxes(ticksuffix=" %", range=[0, max(risks) * 1.25])
+    show(fig, 260)
 
 
 def render_offers(customer: pd.DataFrame) -> None:
@@ -162,193 +261,646 @@ def render_offers(customer: pd.DataFrame) -> None:
         st.write("Aucune des offres étudiées ne réduit nettement son risque prévu.")
         return
     bars = pd.concat([pd.Series({"Aujourd'hui": risk}), offers])
-    fig = horizontal_bars(bars, [percent(v) for v in bars], [MUTED] + [LOWERS] * len(offers))
+    fig = horizontal_bars(bars, [percent(v) for v in bars], [ORANGE] + [PETROL] * len(offers))
     fig.update_xaxes(range=[0, bars.max() * 1.15])
     show(fig, 60 + 45 * len(bars))
     st.caption("Risque prévu d'après les clients qui ont déjà cette offre.")
 
 
-def render_analysis(customer: pd.DataFrame) -> None:
-    """Explication puis offres, chacune dans son cadre."""
-    with st.container(border=True):
-        st.subheader("2. Comprendre ce risque")
-        render_explanation(customer)
-    with st.container(border=True):
-        st.subheader("3. Agir")
-        st.write("Son risque aujourd'hui, puis avec chaque offre qu'il n'a pas encore.")
-        render_offers(customer)
-
-
-def render_customer() -> None:
-    with st.container(border=True):
-        st.subheader("1. Prévoir le risque")
-        st.write("Décrivez un client : son risque se met à jour à chaque changement.")
+def customer_page() -> None:
+    st.title("Quel est le risque de ce client ?")
+    portfolio = score_portfolio(customers())
+    source = st.radio("Quel client ?", [BY_HAND, FROM_LIST], horizontal=True, key="source")
+    st.header("1. Prévoir son risque")
+    if source == FROM_LIST:
+        ranked = rank(portfolio, "risk")
+        names = ranked["client"].tolist()
+        if st.session_state.get("client") not in names:
+            st.session_state["client"] = names[0]
+        name = st.selectbox("Numéro de client, du plus au moins risqué", names, key="client")
+        customer = customers()[(portfolio["client"] == name).to_numpy()].head(1)
+        profile = clean(customer).iloc[0]
+        st.write(
+            " · ".join(
+                describe(column, profile[column])
+                for column in ("tenure", "Contract", "InternetService", "PaymentMethod")
+            )
+        )
+        render_risk(customer, portfolio)
+    else:
         result = st.container()  # au-dessus de la fiche, pour rester visible
-        st.divider()
         customer = customer_form()
         with result:
-            render_risk(customer)
-    render_analysis(customer)
+            render_risk(customer, portfolio)
+    st.header("2. Comprendre ce risque")
+    render_explanation(customer)
+    render_tenure(customer)
+    st.header("3. Agir")
+    st.write("Son risque aujourd'hui, puis avec chaque offre qu'il n'a pas encore.")
+    render_offers(customer)
 
 
-def render_file() -> None:
-    st.write("Chargez un fichier CSV avec un client par ligne, ou essayez l'exemple.")
-    uploaded = st.file_uploader("Fichier CSV", type="csv")
-    st.download_button("Télécharger l'exemple", SAMPLE.read_bytes(), "clients.csv", "text/csv")
+# Page 2 : scorer un fichier ---------------------------------------------------------------
+
+LEVEL_COLORS = {"élevé": ORANGE, "modéré": "#F9B98F", "faible": PALE}
+
+
+def say_source() -> None:
+    st.caption(
+        "Calculé sur votre fichier."
+        if st.session_state.get("own_file")
+        else f"{number(len(customers()))} clients d'un opérateur télécom, données d'IBM. "
+        "Le modèle ne les a pas vus pendant son entraînement. Pour utiliser les vôtres, chargez "
+        "un fichier dans « Scorer un fichier »."
+    )
+
+
+def choose_file() -> None:
+    """Remplace les clients de démonstration par un fichier de l'utilisateur."""
+    uploaded = st.file_uploader("Fichier CSV, un client par ligne", type="csv")
+    left, right = st.columns(2)
+    left.download_button(
+        "Télécharger un exemple", PORTFOLIO.read_bytes(), "clients.csv", "text/csv"
+    )
+    if st.session_state.get("own_file") and right.button("Revenir aux clients de démonstration"):
+        for key in ("customers", "own_file"):
+            del st.session_state[key]
+        st.rerun()
+    if uploaded is None or uploaded.file_id == st.session_state.get("file_id"):
+        return
     try:
-        customers = pd.read_csv(uploaded or SAMPLE)
-        if customers.empty:
+        frame = pd.read_csv(uploaded)
+        if frame.empty:
             raise ValueError("Le fichier ne contient aucun client")
-        frame = clean(customers)
+        clean(frame)
     except (ValueError, UnicodeDecodeError) as error:
         st.error(f"Fichier illisible. {error}")
         return
+    st.session_state.update(customers=frame, file_id=uploaded.file_id, own_file=True)
+    st.rerun()
 
-    model = load_model()
-    effects = model.explain(customers)
-    causes = effects.idxmax(axis=1)
+
+def batch_page() -> None:
+    st.title("Scorer un fichier de clients")
+    choose_file()
+    portfolio = score_portfolio(customers())
+    ranked = rank(portfolio, "risk")
+    levels = ranked["level"].value_counts().reindex(list(RISK_LEVELS), fill_value=0)
+    with st.container(key="hero"):
+        figures(
+            (number(levels["élevé"]), f"clients à risque élevé, sur {number(len(ranked))}"),
+            (number(levels["modéré"]), "à risque modéré"),
+            (number(levels["faible"]), "à risque faible"),
+            (percent(ranked["risk"].mean()), "de risque moyen"),
+        )
+    say_source()
+
+    st.header("Comment les risques se répartissent")
+    fig = go.Figure()
+    for name, color in LEVEL_COLORS.items():
+        fig.add_histogram(
+            x=100 * ranked.loc[ranked["level"] == name, "risk"],
+            xbins={"start": 0, "end": 100, "size": 5},
+            marker={"color": color, "line": {"color": "#F2F6F7", "width": 2}},
+            hovertemplate="%{x} % de risque : %{y} clients<extra></extra>",
+        )
+    fig.update_xaxes(title="Risque de départ", ticksuffix=" %", range=[0, 100], showgrid=False)
+    fig.update_yaxes(title="Clients")
+    st.html(
+        " &emsp;".join(
+            f"<span style='color:{color}'>■</span> {name}" for name, color in LEVEL_COLORS.items()
+        )
+    )
+    show(fig, 270, barmode="stack")
+
+    st.header("Le score de chaque client")
+    st.write("Cochez une ligne pour voir d'où vient son score.")
     table = pd.DataFrame(
         {
-            "Client": customers.get("customerID", pd.Series(range(1, len(customers) + 1))),
-            "Risque": 100 * model.predict(customers),
-            "Premier facteur de risque": [
-                describe(cause, frame.loc[i, cause]) for i, cause in causes.items()
-            ],
+            "Client": ranked["client"],
+            "Risque": 100 * ranked["risk"],
+            "Niveau": ranked["level"].str.capitalize(),
+            "Premier facteur de risque": ranked["cause"],
         }
-    ).sort_values("Risque", ascending=False)
-    table.insert(2, "Niveau", [risk_level(risk / 100).capitalize() for risk in table["Risque"]])
-
-    source = uploaded.name if uploaded else "fichier d'exemple"
-    st.subheader(f"{len(table)} clients, du plus au moins risqué")
-    st.caption(f"Source : {source}. Cochez une ligne pour voir l'explication complète.")
-    selection = st.dataframe(
+    )
+    picked = st.dataframe(
         table,
         hide_index=True,
+        height=380,
         width="stretch",
         on_select="rerun",
         selection_mode="single-row",
+        key="batch",
         column_config={
             "Risque": st.column_config.ProgressColumn(format="%.0f %%", min_value=0, max_value=100)
         },
     )
     st.download_button(
-        "Télécharger les résultats",
-        table.to_csv(index=False).encode("utf-8-sig"),
-        "risques.csv",
+        "Télécharger les scores (CSV)",
+        table.round(1).to_csv(index=False).encode("utf-8-sig"),
+        "scores.csv",
         "text/csv",
     )
-    if rows := selection["selection"]["rows"]:
-        chosen = table.iloc[rows[0]]
-        customer = customers.loc[[chosen.name]]
-        with st.container(border=True):
-            st.subheader(f"1. Risque du client {chosen['Client']}")
-            render_risk(customer)
-        render_analysis(customer)
+    if picked["selection"]["rows"]:
+        name = ranked["client"].iloc[picked["selection"]["rows"][0]]
+        customer = customers()[(portfolio["client"] == name).to_numpy()].head(1)
+        st.header(f"D'où vient le score du client {name}")
+        render_explanation(customer)
+        if st.button("Ouvrir sa fiche complète"):
+            st.session_state.update(client=name, source=FROM_LIST)
+            st.switch_page(PAGES["customer"])
 
 
-def render_global() -> None:
-    results = load_results()
-    st.subheader("Ce qui compte le plus")
-    st.write(
-        "Écart moyen que chaque variable crée dans le risque prévu, "
-        f"sur {results['customers']} clients de test."
-    )
-    importance = pd.Series(results["importance"]).sort_values(ascending=False)
-    fig = horizontal_bars(
-        importance.rename(index=label), [points(v).lstrip("+") for v in importance], INK
-    )
-    fig.update_xaxes(range=[0, importance.max() * 1.2])
-    show(fig, 500)
+# Page 3 : qui appeler ---------------------------------------------------------------------
 
-    st.subheader("Le modèle voit-il juste dans chaque groupe ?")
-    column = st.selectbox("Variable", list(importance.index), format_func=label)
-    groups = pd.DataFrame(results["groups"][column])
-    names = [
-        f"{g.capitalize()}<br>{n} clients"
-        for g, n in zip(groups.group, groups.customers, strict=True)
-    ]
-    fig = go.Figure()
-    for key, name, color in (
-        ("observed", "Départs réels", INK),
-        ("predicted", "Prévision", LOWERS),
-    ):
-        fig.add_bar(
-            x=names,
-            y=groups[key],
-            name=name,
-            text=[percent(v) for v in groups[key]],
-            textposition="outside",
-            cliponaxis=False,
-            marker={"color": color, "cornerradius": 4},
-            hovertemplate="%{x}<br>" + name + " : %{text}<extra></extra>",
+
+def ribbon(ranked: pd.DataFrame, capacity: int) -> None:
+    """Tous les clients de gauche à droite, du plus au moins prioritaire."""
+    known = ranked["left"].notna().all()
+    step = max(len(ranked) // 120, 1)
+    groups = ranked.groupby(ranked.index // step)
+    rate = groups["left" if known else "risk"].mean()
+    start = groups["risk"].size().cumsum() - groups["risk"].size() / 2
+    fig = go.Figure(
+        go.Heatmap(
+            z=[100 * rate],
+            x=start,
+            y=[""],
+            colorscale=[[0, "#1C6070"], [0.35, "#7E6A55"], [1, "#FF7A2B"]],
+            zmin=0,
+            zmax=100,
+            showscale=False,
+            xgap=1,
+            hovertemplate="%{z:.0f} % de départs<extra></extra>",
         )
-    top = groups[["observed", "predicted"]].to_numpy().max()
-    fig.update_yaxes(range=[0, top * 1.15], showticklabels=False, showgrid=False)
-    show(fig, 380, bargap=0.35, bargroupgap=0.05)
+    )
+    fig.add_shape(
+        type="rect",
+        x0=0,
+        x1=capacity,
+        y0=-0.62,
+        y1=0.62,
+        line={"color": "#FFFFFF", "width": 2},
+    )
+    fig.update_xaxes(range=[-len(ranked) * 0.004, len(ranked) * 1.004], visible=False)
+    fig.update_yaxes(visible=False, range=[-0.7, 0.7])
+    show(fig, 96, margin={"l": 0, "r": 0, "t": 4, "b": 0})
+    legend = "départs réels" if known else "risque prévu"
     st.caption(
-        "Les montants facturés, le sexe et la vie en couple ne sont pas utilisés : "
-        "les retirer ne change pas la qualité des prévisions."
+        f"Chaque trait représente {step} clients, du plus au moins prioritaire. Plus il est "
+        f"orange, plus il y a de {legend}. Le cadre blanc est votre liste d'appels."
+        if step > 1
+        else f"Un trait par client, du plus au moins prioritaire. Orange : {legend}."
     )
 
 
-def render_reliability() -> None:
+def render_campaign(ranked: pd.DataFrame, capacity: int) -> None:
+    st.header("Combien d'appels valent le coup ?")
+    st.write("Entrez vos propres chiffres : le modèle ne connaît ni vos coûts ni vos résultats.")
+    left, middle, right = st.columns(3, gap="large")
+    cost = left.number_input("Coût d'un client contacté ($)", 0, 500, 30, 5)
+    success = middle.slider("Départs évités grâce au contact", 1, 60, 20, format="%d %%") / 100
+    months = right.slider("Mois payés par un client gardé", 1, 36, 12)
+    gain = campaign(ranked, cost, success, months)
+    best = int(gain.idxmax()) + 1 if gain.max() > 0 else 0
+    if best:
+        st.html(
+            f'<div class="call">Avec ces hypothèses, le gain net est de <b>'
+            f"{dollars(gain.iloc[capacity - 1])}</b> pour {number(capacity)} appels. Il atteint "
+            f"son maximum, <b>{dollars(gain.max())}</b>, à <b>{number(best)} appels</b>. Au-delà, "
+            "un appel coûte plus qu'il ne rapporte.</div>"
+        )
+    else:
+        st.html('<div class="call">Avec ces hypothèses, aucun appel n\'est rentable.</div>')
+    fig = go.Figure(
+        go.Scatter(
+            x=gain.index + 1,
+            y=gain,
+            line={"color": PETROL, "width": 3},
+            hovertemplate="%{x} appels : %{y:,.0f} $<extra></extra>",
+        )
+    )
+    fig.add_hline(y=0, line={"color": INK, "width": 1})
+    fig.add_scatter(
+        x=[capacity],
+        y=[gain.iloc[capacity - 1]],
+        mode="markers+text",
+        marker={"size": 13, "color": ORANGE},
+        text=["votre liste"],
+        textposition="bottom center",
+        hoverinfo="skip",
+    )
+    fig.update_xaxes(title="Clients appelés", showgrid=False)
+    fig.update_yaxes(ticksuffix=" $", tickformat=",.0f")
+    show(fig, 300)
+
+
+def call_page() -> None:
+    st.title("Qui appeler en premier ?")
+    portfolio = score_portfolio(customers())
+    money = bool(portfolio["revenue"].notna().all())
+    left, right = st.columns([3, 2], gap="large")
+    size = len(portfolio)
+    capacity = (
+        left.slider(
+            "Combien de clients l'équipe peut-elle appeler ?",
+            1,
+            size,
+            max(size // 5, 1),
+        )
+        if size > 1
+        else 1
+    )
+    orders = {"Revenu menacé": "at_stake", "Risque de départ": "risk"}
+    order = right.radio(
+        "Classer par", list(orders) if money else ["Risque de départ"], horizontal=True
+    )
+    ranked = rank(portfolio, orders[order])
+    chosen = ranked.head(capacity)
+    known = bool(ranked["left"].notna().all())
+    covered = capture(ranked).iloc[capacity - 1]
+
+    with st.container(key="hero"):
+        verb = "réellement parti" if known else "menacé"
+        items = [
+            (
+                percent(covered["revenue"] if money else covered["departures"]),
+                f"du revenu {verb} se trouve dans votre liste"
+                if money
+                else "des départs attendus se trouvent dans votre liste",
+            ),
+            (f"{number(capacity)} appels", f"soit {percent(capacity / size)} des clients"),
+        ]
+        if money:
+            items.append((dollars(chosen["at_stake"].sum()), "de revenu mensuel menacé, en liste"))
+        if known:
+            items.append(
+                (
+                    f"{percent(chosen['left'].mean())}",
+                    f"des clients de la liste sont partis, contre {percent(ranked['left'].mean())} "
+                    "dans tout le portefeuille",
+                )
+            )
+        figures(*items)
+        ribbon(ranked, capacity)
+
+    st.header("La liste d'appels")
+    reasons = chosen["cause"].str.replace(r"^Ancienneté : .*", "Client récent", regex=True)
+    common = reasons.value_counts(normalize=True).head(3)
+    st.write(
+        "Ce qui pèse le plus dans leur risque : "
+        + ", ".join(f"**{name}** ({percent(share)})" for name, share in common.items())
+        + ". Cochez une ligne pour ouvrir la fiche du client."
+    )
+    table = pd.DataFrame(
+        {
+            "Client": chosen["client"],
+            "Risque": 100 * chosen["risk"],
+            "Revenu mensuel": chosen["revenue"],
+            "Revenu menacé": chosen["at_stake"],
+            "Premier facteur": chosen["cause"],
+            "Contrat": chosen["Contract"],
+            "Ancienneté": chosen["months"],
+        }
+    )
+    if not money:
+        table = table.drop(columns=["Revenu mensuel", "Revenu menacé"])
+    picked = st.dataframe(
+        table,
+        hide_index=True,
+        height=380,
+        width="stretch",
+        on_select="rerun",
+        selection_mode="single-row",
+        key="calls",
+        column_config={
+            "Risque": st.column_config.ProgressColumn(format="%.0f %%", min_value=0, max_value=100),
+            "Revenu mensuel": st.column_config.NumberColumn(format="%.0f $"),
+            "Revenu menacé": st.column_config.NumberColumn(
+                format="%.0f $", help="Revenu mensuel multiplié par le risque de départ"
+            ),
+            "Ancienneté": st.column_config.NumberColumn(format="%d mois"),
+        },
+    )
+    st.download_button(
+        "Télécharger la liste (CSV)",
+        table.round(2).to_csv(index=False).encode("utf-8-sig"),
+        "liste_appels.csv",
+        "text/csv",
+    )
+    if picked["selection"]["rows"]:
+        st.session_state["client"] = table.iloc[picked["selection"]["rows"][0]]["Client"]
+        st.session_state["source"] = FROM_LIST
+        st.switch_page(PAGES["customer"])
+
+    if money:
+        render_campaign(ranked, capacity)
+    say_source()
+
+
+# Page 4 : où ça part ----------------------------------------------------------------------
+
+
+def loss_map(groups: pd.DataFrame) -> go.Figure:
+    """Largeur : poids dans le revenu. Hauteur : part perdue. Surface : argent perdu."""
+    ordered = groups.sort_values("rate", ascending=False)
+    loss_rate = ordered["lost_revenue"] / ordered["revenue"]
+    width = 100 * ordered["revenue_share"]
+    start = width.cumsum() - width
+    names = [f"{internet}, {contract}" for contract, internet in ordered.index]
+    fig = go.Figure(
+        go.Bar(
+            x=start,
+            y=100 * loss_rate,
+            width=width,
+            offset=0,
+            marker={
+                "color": [ORANGE if share > 0.1 else PALE for share in ordered["loss_share"]],
+                "line": {"color": "#F2F6F7", "width": 2},
+            },
+            customdata=list(
+                zip(names, ordered["lost_revenue"], ordered["customers"], width, strict=True)
+            ),
+            hovertemplate="%{customdata[0]}<br>%{y:.0f} % du revenu perdu, soit "
+            "%{customdata[1]:,.0f} $ par mois<br>%{customdata[2]} clients, "
+            "%{customdata[3]:.0f} % du revenu<extra></extra>",
+        )
+    )
+    for name, x, span, y, share in zip(
+        names, start, width, loss_rate, ordered["loss_share"], strict=True
+    ):
+        if share > 0.1:
+            fig.add_annotation(
+                x=x + span / 2,
+                y=100 * y,
+                yanchor="bottom",
+                text=f"<b>{name.replace(', ', '<br>') if span < 25 else name}</b>"
+                f"<br>{percent(share)} des pertes",
+                showarrow=False,
+                font={"size": 12},
+            )
+    fig.update_xaxes(title="Part du revenu mensuel", ticksuffix=" %", range=[0, 100])
+    fig.update_yaxes(title="Part de ce revenu perdue", ticksuffix=" %", range=[0, 72])
+    return fig
+
+
+def loss_page() -> None:
+    portfolio = score_portfolio(customers())
+    known = bool(portfolio["left"].notna().all())
+    money = bool(portfolio["revenue"].notna().all())
+    word = "perdu" if known else "menacé"
+    st.title("Où perd-on les clients ?")
+    if money:
+        groups = segments(portfolio, ["Contract", "InternetService"])
+        contract, internet = groups.index[0]
+        top = groups.iloc[0]
+        with st.container(key="hero"):
+            figures(
+                (
+                    percent(top["loss_share"]),
+                    f"du revenu {word} vient d'un seul groupe : Internet {internet}, {contract}",
+                ),
+                (percent(top["revenue_share"]), "du revenu total, c'est le poids de ce groupe"),
+                (
+                    dollars(groups["lost_revenue"].sum()),
+                    f"de revenu mensuel {word}, sur {dollars(groups['revenue'].sum())}",
+                ),
+            )
+        st.header("La carte des pertes")
+        st.write("La surface de chaque bloc est l'argent perdu. En orange, plus de 10 % du total.")
+        show(loss_map(groups), 430, bargap=0)
+        with st.expander("Tous les groupes"):
+            table = groups.reset_index()
+            for column in ("rate", "revenue_share", "loss_share"):
+                table[column] *= 100
+            table = table.set_axis(
+                [
+                    "Contrat",
+                    "Internet",
+                    "Clients",
+                    "Départs (%)",
+                    "Revenu mensuel ($)",
+                    f"Revenu {word} ($)",
+                    "Part du revenu (%)",
+                    "Part des pertes (%)",
+                ],
+                axis=1,
+            )
+            st.dataframe(
+                table.style.format(precision=0, thousands=" "), hide_index=True, width="stretch"
+            )
+
+    st.header("À quel moment partent-ils ?")
+    st.write("Part de clients partis selon l'ancienneté et le contrat.")
+    cells = segments(portfolio, ["Contract", "tenure"])["rate"].unstack()
+    sizes = segments(portfolio, ["Contract", "tenure"])["customers"].unstack().fillna(0)
+    contracts = [name for name in CATEGORIES["Contract"][1].values() if name in cells.index]
+    cells, sizes = cells.loc[contracts], sizes.loc[contracts]
+    shown = 100 * cells.where(sizes >= 10)
+    fig = go.Figure(
+        go.Heatmap(
+            z=shown,
+            x=cells.columns.astype(str),
+            y=[name.capitalize() for name in contracts],
+            text=[
+                [
+                    f"{percent(rate / 100)}<br>{int(size)} clients"
+                    if size >= 10
+                    else "trop peu<br>de clients"
+                    for rate, size in zip(rates, counts, strict=True)
+                ]
+                for rates, counts in zip(shown.to_numpy(), sizes.to_numpy(), strict=True)
+            ],
+            texttemplate="%{text}",
+            colorscale=[[0, "#E3ECEF"], [0.4, "#F9C3A2"], [1, ORANGE]],
+            zmin=0,
+            zmax=60,
+            showscale=False,
+            xgap=3,
+            ygap=3,
+            hoverinfo="skip",
+        )
+    )
+    fig.update_yaxes(autorange="reversed", showgrid=False)
+    fig.update_xaxes(showgrid=False, side="top")
+    show(fig, 260)
+
+    st.header("Comparer les groupes")
+    column = st.selectbox("Variable", ["tenure", *CATEGORIES], format_func=label)
+    table = segments(portfolio, [column])
+    table = (
+        table.sort_index()
+        if column == "tenure"
+        else table.reindex([v for v in CATEGORIES[column][1].values() if v in table.index])
+    )
+    low, high = interval(table["rate"], table["customers"])
+    names = [
+        f"{str(name).capitalize()} ({n})"
+        for name, n in zip(table.index, table["customers"], strict=True)
+    ]
+    average = segments(portfolio.assign(all="tous"), ["all"])["rate"].iloc[0]
+    fig = go.Figure(
+        go.Scatter(
+            x=100 * table["rate"],
+            y=names,
+            mode="markers",
+            marker={
+                "size": 14,
+                "color": [ORANGE if rate > average else PETROL for rate in table["rate"]],
+            },
+            error_x={
+                "type": "data",
+                "symmetric": False,
+                "array": 100 * (high - table["rate"]),
+                "arrayminus": 100 * (table["rate"] - low),
+                "color": MUTED,
+                "thickness": 2,
+                "width": 0,
+            },
+            hovertemplate="%{y} : %{x:.0f} %<extra></extra>",
+        )
+    )
+    fig.add_vline(
+        x=100 * average,
+        line={"color": INK, "dash": "dot", "width": 1},
+        annotation_text=f"moyenne {percent(average)}",
+        annotation_position="top",
+    )
+    fig.update_yaxes(autorange="reversed")
+    fig.update_xaxes(ticksuffix=" %", rangemode="tozero")
+    show(fig, 90 + 52 * len(table), margin={"l": 0, "r": 10, "t": 26, "b": 0})
+    st.caption(
+        "Trait : intervalle à 95 %. Entre parenthèses, le nombre de clients."
+        if known
+        else "Votre fichier ne dit pas qui est parti : ces taux sont ceux que le modèle prévoit."
+    )
+
+
+# Page 5 : fiabilité -----------------------------------------------------------------------
+
+
+def reliability_page() -> None:
     results = load_results()
-    st.write(
-        f"Mesures faites sur {results['customers']} clients que le modèle n'a pas vus "
-        "pendant l'entraînement."
+    st.title("Peut-on se fier au score ?")
+    with st.container(key="hero"):
+        figures(
+            (
+                percent(results["churners_in_top_20_pct"]),
+                "des départs sont dans les 20 % de clients jugés les plus risqués",
+            ),
+            (
+                f"{percent(results['average_predicted_risk'], 1)}",
+                f"de départs prévus, pour {percent(results['churn_rate'], 1)} réels",
+            ),
+            (
+                number(results["auc"], 2),
+                "d'AUC : la chance de classer un client parti devant un client resté",
+            ),
+        )
+    st.caption(
+        f"Mesures sur {number(results['customers'])} clients que le modèle n'a pas vus pendant "
+        "l'entraînement."
     )
-    left, middle, right = st.columns(3)
-    left.metric("Départs réels", percent(results["churn_rate"], 1))
-    middle.metric("Départs prévus", percent(results["average_predicted_risk"], 1))
-    right.metric("AUC", f"{results['auc']:.2f}".replace(".", ","), help="0,5 = hasard, 1 = parfait")
 
-    st.subheader("Un risque de 60 % veut-il dire 60 % ?")
+    st.header("Un risque de 60 % veut-il dire 60 % ?")
     st.write(
-        "Les clients de test sont rangés en dix groupes, du moins au plus risqué. "
-        "Si le modèle est juste, les points sont sur la diagonale."
+        "Les clients sont rangés en dix groupes, du moins au plus risqué. Si le modèle est juste, "
+        "les points sont sur la diagonale."
     )
     deciles = pd.DataFrame(results["calibration"])
+    low, high = interval(deciles["observed"], deciles["customers"])
     fig = go.Figure()
     fig.add_scatter(
         x=[0, 100], y=[0, 100], mode="lines", line={"color": MUTED, "dash": "dot"}, hoverinfo="skip"
     )
     fig.add_scatter(
-        x=100 * deciles.predicted,
-        y=100 * deciles.observed,
-        mode="lines+markers",
-        line={"color": LOWERS, "width": 2},
-        marker={"size": 10},
+        x=100 * deciles["predicted"],
+        y=100 * deciles["observed"],
+        mode="markers",
+        marker={"size": 13, "color": PETROL},
+        error_y={
+            "type": "data",
+            "symmetric": False,
+            "array": 100 * (high - deciles["observed"]),
+            "arrayminus": 100 * (deciles["observed"] - low),
+            "color": PALE,
+            "thickness": 3,
+            "width": 0,
+        },
         hovertemplate="Prévu : %{x:.0f} %<br>Réel : %{y:.0f} %<extra></extra>",
     )
-    fig.update_xaxes(title="Risque prévu", ticksuffix=" %", range=[-2, 85])
-    fig.update_yaxes(title="Départs réels", ticksuffix=" %", range=[-2, 85])
-    show(fig, 420, showlegend=False)
+    fig.update_xaxes(title="Risque prévu", ticksuffix=" %", range=[-2, 90])
+    fig.update_yaxes(title="Départs réels", ticksuffix=" %", range=[-2, 90])
+    show(fig, 420)
+    st.caption("Trait vertical : intervalle à 95 %.")
 
-    st.subheader("À quoi ça sert ?")
-    st.write(
-        f"En contactant les 20 % de clients les plus risqués, on touche "
-        f"**{percent(results['churners_in_top_20_pct'])}** de tous ceux qui vont partir, contre "
-        "20 % en les choisissant au hasard. "
-        f"Le niveau « élevé » commence à {percent(RISK_LEVELS['élevé'])} de risque : "
+    st.header("Voit-il juste dans chaque groupe ?")
+    importance = pd.Series(results["importance"]).sort_values(ascending=False)
+    column = st.selectbox("Variable", list(importance.index), format_func=label)
+    groups = pd.DataFrame(results["groups"][column])
+    names = [
+        f"{group.capitalize()} ({n})"
+        for group, n in zip(groups["group"], groups["customers"], strict=True)
+    ]
+    fig = go.Figure()
+    for name, real, expected in zip(names, groups["observed"], groups["predicted"], strict=True):
+        fig.add_shape(
+            type="line",
+            x0=100 * real,
+            x1=100 * expected,
+            y0=name,
+            y1=name,
+            line={"color": PALE, "width": 4},
+        )
+    for key, name, color in (("observed", "réel", ORANGE), ("predicted", "prévu", PETROL)):
+        fig.add_scatter(
+            x=100 * groups[key],
+            y=names,
+            name=name,
+            mode="markers",
+            marker={"size": 14, "color": color},
+            hovertemplate="%{y}, " + name + " : %{x:.0f} %<extra></extra>",
+        )
+    fig.update_xaxes(ticksuffix=" %", rangemode="tozero")
+    fig.update_yaxes(autorange="reversed")
+    st.html(
+        f"<span style='color:{ORANGE}'>●</span> départs réels &emsp;"
+        f"<span style='color:{PETROL}'>●</span> départs prévus"
+    )
+    show(fig, 80 + 50 * len(groups))
+
+    st.header("Sur quoi s'appuie-t-il ?")
+    st.write("Écart moyen que chaque variable crée dans le risque prévu.")
+    fig = horizontal_bars(
+        importance.rename(index=label), [points(v).lstrip("+") for v in importance], PETROL
+    )
+    fig.update_xaxes(range=[0, importance.max() * 1.2])
+    show(fig, 500)
+    st.caption(
+        "Les montants facturés, le sexe et la vie en couple ne sont pas utilisés : "
+        "les retirer ne change pas la qualité des prévisions. "
+        f"Le niveau « élevé » commence à {percent(RISK_LEVELS['élevé'])} : "
         f"{percent(results['churn_rate_in_high_risk'])} de ces clients sont vraiment partis."
     )
 
 
+PAGES = {
+    "customer": st.Page(customer_page, title="Scorer un client", default=True),
+    "batch": st.Page(batch_page, title="Scorer un fichier", url_path="fichier"),
+    "calls": st.Page(call_page, title="Qui appeler", url_path="appels"),
+    "losses": st.Page(loss_page, title="Où ça part", url_path="pertes"),
+    "reliability": st.Page(reliability_page, title="Fiabilité", url_path="fiabilite"),
+}
+
+
 def main() -> None:
-    st.set_page_config(page_title="Risque de départ client", page_icon="📉", layout="centered")
-    st.title("Qui risque de partir, et pourquoi ?")
-    st.caption("Clients d'un opérateur télécom, données publiées par IBM")
-    client, file, overall, reliability = st.tabs(
-        ["Un client", "Un fichier", "Ce que le modèle a appris", "Fiabilité"]
-    )
-    with client:
-        render_customer()
-    with file:
-        render_file()
-    with overall:
-        render_global()
-    with reliability:
-        render_reliability()
+    st.set_page_config(page_title="Risque de départ client", page_icon="📉", layout="wide")
+    st.html(STYLE)
+    # Réaffecter garde ces choix d'une page à l'autre.
+    for key in ("client", "source"):
+        if key in st.session_state:
+            st.session_state[key] = st.session_state[key]
+    st.navigation(list(PAGES.values()), position="top").run()
 
 
 main()
