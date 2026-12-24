@@ -260,7 +260,7 @@ def render_global() -> None:
     fig.update_xaxes(range=[0, importance.max() * 1.2])
     show(fig, 500)
 
-    st.subheader("Le modèle voit-il juste dans chaque groupe ?")
+    st.subheader("Le modèle voit-il juste dans chaque groupe ?")
     column = st.selectbox("Variable", list(importance.index), format_func=label)
     groups = pd.DataFrame(results["groups"][column])
     names = [
@@ -324,7 +324,7 @@ def render_reliability() -> None:
     fig.update_yaxes(title="Départs réels", ticksuffix=" %", range=[-2, 85])
     show(fig, 420, showlegend=False)
 
-    st.subheader("À quoi ça sert ?")
+    st.subheader("À quoi ça sert ?")
     st.write(
         f"En contactant les 20 % de clients les plus risqués, on touche "
         f"**{percent(results['churners_in_top_20_pct'])}** de tous ceux qui vont partir, contre "
@@ -336,7 +336,7 @@ def render_reliability() -> None:
 
 def main() -> None:
     st.set_page_config(page_title="Risque de départ client", page_icon="📉", layout="centered")
-    st.title("Qui risque de partir, et pourquoi ?")
+    st.title("Qui risque de partir, et pourquoi ?")
     st.caption("Clients d'un opérateur télécom, données publiées par IBM")
     client, file, overall, reliability = st.tabs(
         ["Un client", "Un fichier", "Ce que le modèle a appris", "Fiabilité"]
