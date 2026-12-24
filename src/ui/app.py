@@ -3,6 +3,7 @@
 import json
 import sys
 from pathlib import Path
+from textwrap import wrap
 from typing import Any
 
 import pandas as pd
@@ -44,7 +45,7 @@ h2 {{font-size:1.45rem!important; padding-top:1.4rem!important}}
 .st-key-hero {{background:{PETROL}; border-radius:14px; padding:1.4rem 1.5rem 1rem}}
 .st-key-hero * {{color:#fff}}
 .figures {{display:flex; flex-wrap:wrap; gap:.6rem 2.2rem; align-items:flex-end}}
-.figures b {{font:700 1.75rem/1.1 'Bricolage Grotesque'; display:block}}
+.figures b {{font:700 1.75rem/1.1 'Bricolage Grotesque',sans-serif; display:block}}
 .figures div:first-child b {{font-size:3.4rem; line-height:1}}
 .figures span {{font-size:.95rem; max-width:13.5rem; display:block; opacity:.92}}
 .st-key-input, .st-key-reasons {{background:#fff; border:1px solid {RULE}; border-radius:14px;
@@ -114,7 +115,7 @@ def show(fig: go.Figure, height: int, **layout: Any) -> None:
     fig.update_layout(
         height=height,
         margin={"l": 0, "r": 10, "t": 10, "b": 0},
-        font={"family": "Public Sans", "size": 14, "color": INK},
+        font={"family": "Public Sans, sans-serif", "size": 14, "color": INK},
         separators=",\u202f",
         dragmode=False,
         showlegend=False,
@@ -133,7 +134,7 @@ def horizontal_bars(values: pd.Series, texts: list[str], colors: str | list[str]
     fig = go.Figure(
         go.Bar(
             x=values,
-            y=values.index,
+            y=["<br>".join(wrap(str(name), 18)) for name in values.index],
             orientation="h",
             text=texts,
             textposition="outside",
@@ -233,7 +234,7 @@ def render_explanation(customer: pd.DataFrame) -> None:
     )
     fig.add_vline(x=0, line={"color": INK, "width": 1})
     reach = main.abs().max() * 1.6
-    fig.update_xaxes(range=[min(main.min() * 1.6, -reach / 3), max(main.max() * 1.6, reach / 3)])
+    fig.update_xaxes(range=[min(main.min() * 1.6, -reach / 2), max(main.max() * 1.6, reach / 3)])
     st.html(
         f"<span style='color:{ORANGE}'>■</span> augmente le risque &emsp;"
         f"<span style='color:{PETROL}'>■</span> réduit le risque"
