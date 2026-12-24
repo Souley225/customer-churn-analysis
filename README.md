@@ -12,7 +12,7 @@ Un opérateur télécom perd un quart de ses clients. Ce projet estime le risque
 | Scorer un fichier | Quel est le score de chaque client d'un fichier CSV, et pourquoi ? |
 | Qui appeler | Selon le nombre d'appels possibles, quels clients choisir, et combien d'appels sont rentables ? |
 | Où ça part | Quels contrats, quels services et quelle ancienneté concentrent le revenu perdu ? |
-| Fiabilité | Les prévisions sont-elles justes, dans l'ensemble et dans chaque groupe ? |
+| Fiabilité | Les prédictions sont-elles justes, dans l'ensemble et dans chaque groupe ? |
 
 Sans fichier chargé, les pages utilisent les 1 409 clients de test. Les scores et la liste d'appels se téléchargent en CSV.
 
@@ -36,7 +36,7 @@ Les clients fibre sans engagement représentent 40 % du revenu et 70 % du revenu
 
 **Les explications** sont exactes. La régression additionne un effet par variable : on compare chaque effet à sa moyenne, puis on convertit l'écart en points de probabilité. La somme des barres est égale à la différence entre le risque du client et celui du client au profil moyen, et un test le vérifie.
 
-**Les variables écartées** sont les montants facturés, qui découlent des services et de l'ancienneté, le sexe et la vie en couple. Les retirer ne dégrade pas les prévisions.
+**Les variables écartées** sont les montants facturés, qui découlent des services et de l'ancienneté, le sexe et la vie en couple. Les retirer ne dégrade pas les prédictions.
 
 ### Limites
 

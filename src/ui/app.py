@@ -225,7 +225,7 @@ def render_explanation(customer: pd.DataFrame) -> None:
 
 
 def render_tenure(customer: pd.DataFrame) -> None:
-    st.markdown("**Et s'il reste ?** Son risque prévu au fil des mois, sans rien changer d'autre.")
+    st.markdown("**Et s'il reste ?** Son risque prédit au fil des mois, sans rien changer d'autre.")
     months = pd.Series(range(73), name="tenure")
     path = customer.loc[customer.index.repeat(len(months))].reset_index(drop=True)
     risks = 100 * load_model().predict(path.assign(tenure=months))
@@ -258,20 +258,20 @@ def render_offers(customer: pd.DataFrame) -> None:
     offers = model.compare_offers(customer).sort_values()
     offers = offers[offers < risk - 0.005]
     if offers.empty:
-        st.write("Aucune des offres étudiées ne réduit nettement son risque prévu.")
+        st.write("Aucune des offres étudiées ne réduit nettement son risque prédit.")
         return
     bars = pd.concat([pd.Series({"Aujourd'hui": risk}), offers])
     fig = horizontal_bars(bars, [percent(v) for v in bars], [ORANGE] + [PETROL] * len(offers))
     fig.update_xaxes(range=[0, bars.max() * 1.15])
     show(fig, 60 + 45 * len(bars))
-    st.caption("Risque prévu d'après les clients qui ont déjà cette offre.")
+    st.caption("Risque prédit d'après les clients qui ont déjà cette offre.")
 
 
 def customer_page() -> None:
     st.title("Quel est le risque de ce client ?")
     portfolio = score_portfolio(customers())
     source = st.radio("Quel client ?", [BY_HAND, FROM_LIST], horizontal=True, key="source")
-    st.header("1. Prévoir son risque")
+    st.header("1. Prédire son risque")
     if source == FROM_LIST:
         ranked = rank(portfolio, "risk")
         names = ranked["client"].tolist()
@@ -445,7 +445,7 @@ def ribbon(ranked: pd.DataFrame, capacity: int) -> None:
     fig.update_xaxes(range=[-len(ranked) * 0.004, len(ranked) * 1.004], visible=False)
     fig.update_yaxes(visible=False, range=[-0.7, 0.7])
     show(fig, 96, margin={"l": 0, "r": 0, "t": 4, "b": 0})
-    legend = "départs réels" if known else "risque prévu"
+    legend = "départs réels" if known else "risque prédit"
     st.caption(
         f"Chaque trait représente {step} clients, du plus au moins prioritaire. Plus il est "
         f"orange, plus il y a de {legend}. Le cadre blanc est votre liste d'appels."
@@ -456,7 +456,7 @@ def ribbon(ranked: pd.DataFrame, capacity: int) -> None:
 
 def render_campaign(ranked: pd.DataFrame, capacity: int) -> None:
     st.header("Combien d'appels valent le coup ?")
-    st.write("Entrez vos propres chiffres : le modèle ne connaît ni vos coûts ni vos résultats.")
+    st.write("Entrez vos propres chiffres.")
     left, middle, right = st.columns(3, gap="large")
     cost = left.number_input("Coût d'un client contacté ($)", 0, 500, 30, 5)
     success = middle.slider("Départs évités grâce au contact", 1, 60, 20, format="%d %%") / 100
@@ -772,7 +772,7 @@ def loss_page() -> None:
     st.caption(
         "Trait : intervalle à 95 %. Entre parenthèses, le nombre de clients."
         if known
-        else "Votre fichier ne dit pas qui est parti : ces taux sont ceux que le modèle prévoit."
+        else "Votre fichier ne dit pas qui est parti : ces taux sont ceux que le modèle prédit."
     )
 
 
@@ -790,7 +790,7 @@ def reliability_page() -> None:
             ),
             (
                 f"{percent(results['average_predicted_risk'], 1)}",
-                f"de départs prévus, pour {percent(results['churn_rate'], 1)} réels",
+                f"de départs prédits, pour {percent(results['churn_rate'], 1)} réels",
             ),
             (
                 number(results["auc"], 2),
@@ -827,9 +827,9 @@ def reliability_page() -> None:
             "thickness": 3,
             "width": 0,
         },
-        hovertemplate="Prévu : %{x:.0f} %<br>Réel : %{y:.0f} %<extra></extra>",
+        hovertemplate="Prédit : %{x:.0f} %<br>Réel : %{y:.0f} %<extra></extra>",
     )
-    fig.update_xaxes(title="Risque prévu", ticksuffix=" %", range=[-2, 90])
+    fig.update_xaxes(title="Risque prédit", ticksuffix=" %", range=[-2, 90])
     fig.update_yaxes(title="Départs réels", ticksuffix=" %", range=[-2, 90])
     show(fig, 420)
     st.caption("Trait vertical : intervalle à 95 %.")
@@ -852,7 +852,7 @@ def reliability_page() -> None:
             y1=name,
             line={"color": PALE, "width": 4},
         )
-    for key, name, color in (("observed", "réel", ORANGE), ("predicted", "prévu", PETROL)):
+    for key, name, color in (("observed", "réel", ORANGE), ("predicted", "prédit", PETROL)):
         fig.add_scatter(
             x=100 * groups[key],
             y=names,
@@ -865,12 +865,12 @@ def reliability_page() -> None:
     fig.update_yaxes(autorange="reversed")
     st.html(
         f"<span style='color:{ORANGE}'>●</span> départs réels &emsp;"
-        f"<span style='color:{PETROL}'>●</span> départs prévus"
+        f"<span style='color:{PETROL}'>●</span> départs prédits"
     )
     show(fig, 80 + 50 * len(groups))
 
     st.header("Sur quoi s'appuie-t-il ?")
-    st.write("Écart moyen que chaque variable crée dans le risque prévu.")
+    st.write("Écart moyen que chaque variable crée dans le risque prédit.")
     fig = horizontal_bars(
         importance.rename(index=label), [points(v).lstrip("+") for v in importance], PETROL
     )
@@ -878,7 +878,7 @@ def reliability_page() -> None:
     show(fig, 500)
     st.caption(
         "Les montants facturés, le sexe et la vie en couple ne sont pas utilisés : "
-        "les retirer ne change pas la qualité des prévisions. "
+        "les retirer ne change pas la qualité des prédictions. "
         f"Le niveau « élevé » commence à {percent(RISK_LEVELS['élevé'])} : "
         f"{percent(results['churn_rate_in_high_risk'])} de ces clients sont vraiment partis."
     )

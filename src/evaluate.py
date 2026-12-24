@@ -16,7 +16,7 @@ TENURE_NAMES = ["0 à 5 mois", "6 à 11 mois", "12 à 23 mois", "24 à 47 mois",
 
 
 def rates_by_group(groups: pd.Series, churned: np.ndarray, risk: np.ndarray) -> list[dict]:
-    """Taux de départ réel et prévu dans chaque groupe de clients."""
+    """Taux de départ réel et prédit dans chaque groupe de clients."""
     frame = pd.DataFrame({"group": groups.array, "observed": churned, "predicted": risk})
     table = frame.groupby("group", observed=True, sort=True).agg(
         observed=("observed", "mean"),

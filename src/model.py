@@ -1,4 +1,4 @@
-"""Modèle de risque de départ et explication exacte de chaque prévision."""
+"""Modèle de risque de départ et explication exacte de chaque prédiction."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -78,7 +78,7 @@ class ChurnModel:
         return effects.mul(slope, axis=0)
 
     def compare_offers(self, customer: pd.DataFrame) -> pd.Series:
-        """Risque prévu d'un client pour chaque offre qu'il n'a pas encore."""
+        """Risque prédit d'un client pour chaque offre qu'il n'a pas encore."""
         current = clean(customer)
         automatic = current["PaymentMethod"].iloc[0].endswith("(automatic)")
         offers = {}

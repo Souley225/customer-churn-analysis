@@ -1,4 +1,4 @@
-"""API de prévision : uvicorn src.api:app"""
+"""API de prédiction : uvicorn src.api:app"""
 
 from functools import cache
 from typing import Annotated, Literal
