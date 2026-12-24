@@ -1,0 +1,343 @@
+{
+  "customers": 1409,
+  "churn_rate": 0.2654,
+  "average_predicted_risk": 0.2673,
+  "auc": 0.8461,
+  "brier": 0.1358,
+  "churners_in_top_20_pct": 0.508,
+  "churn_rate_in_top_20_pct": 0.6762,
+  "churn_rate_in_high_risk": 0.6735,
+  "importance": {
+    "tenure": 0.0951,
+    "Contract": 0.0767,
+    "InternetService": 0.0833,
+    "PaymentMethod": 0.0233,
+    "PaperlessBilling": 0.0249,
+    "SeniorCitizen": 0.0066,
+    "Dependents": 0.01,
+    "PhoneService": 0.0116,
+    "MultipleLines": 0.0252,
+    "OnlineSecurity": 0.0199,
+    "OnlineBackup": 0.0098,
+    "DeviceProtection": 0.001,
+    "TechSupport": 0.0164,
+    "StreamingTV": 0.0194,
+    "StreamingMovies": 0.02
+  },
+  "calibration": [
+    {
+      "group": 0,
+      "observed": 0.0071,
+      "predicted": 0.0088,
+      "customers": 141
+    },
+    {
+      "group": 1,
+      "observed": 0.0071,
+      "predicted": 0.0216,
+      "customers": 141
+    },
+    {
+      "group": 2,
+      "observed": 0.0496,
+      "predicted": 0.0443,
+      "customers": 141
+    },
+    {
+      "group": 3,
+      "observed": 0.0993,
+      "predicted": 0.0832,
+      "customers": 141
+    },
+    {
+      "group": 4,
+      "observed": 0.1702,
+      "predicted": 0.1478,
+      "customers": 141
+    },
+    {
+      "group": 5,
+      "observed": 0.2643,
+      "predicted": 0.2319,
+      "customers": 140
+    },
+    {
+      "group": 6,
+      "observed": 0.305,
+      "predicted": 0.3314,
+      "customers": 141
+    },
+    {
+      "group": 7,
+      "observed": 0.3972,
+      "predicted": 0.4539,
+      "customers": 141
+    },
+    {
+      "group": 8,
+      "observed": 0.6028,
+      "predicted": 0.5854,
+      "customers": 141
+    },
+    {
+      "group": 9,
+      "observed": 0.7518,
+      "predicted": 0.7648,
+      "customers": 141
+    }
+  ],
+  "groups": {
+    "tenure": [
+      {
+        "group": "0 à 5 mois",
+        "observed": 0.5744,
+        "predicted": 0.5223,
+        "customers": 289
+      },
+      {
+        "group": "6 à 11 mois",
+        "observed": 0.3028,
+        "predicted": 0.4005,
+        "customers": 142
+      },
+      {
+        "group": "12 à 23 mois",
+        "observed": 0.2956,
+        "predicted": 0.2982,
+        "customers": 203
+      },
+      {
+        "group": "24 à 47 mois",
+        "observed": 0.2147,
+        "predicted": 0.2071,
+        "customers": 312
+      },
+      {
+        "group": "48 mois et plus",
+        "observed": 0.0821,
+        "predicted": 0.0944,
+        "customers": 463
+      }
+    ],
+    "Contract": [
+      {
+        "group": "sans engagement",
+        "observed": 0.4256,
+        "predicted": 0.4296,
+        "customers": 773
+      },
+      {
+        "group": "un an",
+        "observed": 0.12,
+        "predicted": 0.1148,
+        "customers": 300
+      },
+      {
+        "group": "deux ans",
+        "observed": 0.0268,
+        "predicted": 0.0303,
+        "customers": 336
+      }
+    ],
+    "InternetService": [
+      {
+        "group": "aucun",
+        "observed": 0.0801,
+        "predicted": 0.0728,
+        "customers": 312
+      },
+      {
+        "group": "DSL",
+        "observed": 0.2004,
+        "predicted": 0.1892,
+        "customers": 484
+      },
+      {
+        "group": "fibre",
+        "observed": 0.4111,
+        "predicted": 0.428,
+        "customers": 613
+      }
+    ],
+    "PaymentMethod": [
+      {
+        "group": "chèque électronique",
+        "observed": 0.4346,
+        "predicted": 0.4511,
+        "customers": 474
+      },
+      {
+        "group": "chèque postal",
+        "observed": 0.184,
+        "predicted": 0.1966,
+        "customers": 326
+      },
+      {
+        "group": "virement automatique",
+        "observed": 0.19,
+        "predicted": 0.158,
+        "customers": 300
+      },
+      {
+        "group": "carte automatique",
+        "observed": 0.165,
+        "predicted": 0.1663,
+        "customers": 309
+      }
+    ],
+    "PaperlessBilling": [
+      {
+        "group": "oui",
+        "observed": 0.3262,
+        "predicted": 0.3394,
+        "customers": 840
+      },
+      {
+        "group": "non",
+        "observed": 0.1757,
+        "predicted": 0.161,
+        "customers": 569
+      }
+    ],
+    "SeniorCitizen": [
+      {
+        "group": "oui",
+        "observed": 0.4414,
+        "predicted": 0.4206,
+        "customers": 222
+      },
+      {
+        "group": "non",
+        "observed": 0.2325,
+        "predicted": 0.2387,
+        "customers": 1187
+      }
+    ],
+    "Dependents": [
+      {
+        "group": "oui",
+        "observed": 0.1647,
+        "predicted": 0.1471,
+        "customers": 431
+      },
+      {
+        "group": "non",
+        "observed": 0.3098,
+        "predicted": 0.3203,
+        "customers": 978
+      }
+    ],
+    "PhoneService": [
+      {
+        "group": "oui",
+        "observed": 0.2636,
+        "predicted": 0.2684,
+        "customers": 1286
+      },
+      {
+        "group": "non",
+        "observed": 0.2846,
+        "predicted": 0.2561,
+        "customers": 123
+      }
+    ],
+    "MultipleLines": [
+      {
+        "group": "oui",
+        "observed": 0.2788,
+        "predicted": 0.3006,
+        "customers": 581
+      },
+      {
+        "group": "non",
+        "observed": 0.256,
+        "predicted": 0.244,
+        "customers": 828
+      }
+    ],
+    "OnlineSecurity": [
+      {
+        "group": "oui",
+        "observed": 0.154,
+        "predicted": 0.1445,
+        "customers": 396
+      },
+      {
+        "group": "non",
+        "observed": 0.309,
+        "predicted": 0.3154,
+        "customers": 1013
+      }
+    ],
+    "OnlineBackup": [
+      {
+        "group": "oui",
+        "observed": 0.2129,
+        "predicted": 0.2131,
+        "customers": 451
+      },
+      {
+        "group": "non",
+        "observed": 0.2902,
+        "predicted": 0.2929,
+        "customers": 958
+      }
+    ],
+    "DeviceProtection": [
+      {
+        "group": "oui",
+        "observed": 0.2131,
+        "predicted": 0.2229,
+        "customers": 474
+      },
+      {
+        "group": "non",
+        "observed": 0.292,
+        "predicted": 0.2899,
+        "customers": 935
+      }
+    ],
+    "TechSupport": [
+      {
+        "group": "oui",
+        "observed": 0.1519,
+        "predicted": 0.1536,
+        "customers": 395
+      },
+      {
+        "group": "non",
+        "observed": 0.3097,
+        "predicted": 0.3116,
+        "customers": 1014
+      }
+    ],
+    "StreamingTV": [
+      {
+        "group": "oui",
+        "observed": 0.2807,
+        "predicted": 0.2947,
+        "customers": 513
+      },
+      {
+        "group": "non",
+        "observed": 0.2567,
+        "predicted": 0.2517,
+        "customers": 896
+      }
+    ],
+    "StreamingMovies": [
+      {
+        "group": "oui",
+        "observed": 0.2949,
+        "predicted": 0.3066,
+        "customers": 529
+      },
+      {
+        "group": "non",
+        "observed": 0.2477,
+        "predicted": 0.2437,
+        "customers": 880
+      }
+    ]
+  }
+}

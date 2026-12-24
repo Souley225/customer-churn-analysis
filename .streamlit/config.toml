@@ -1,0 +1,13 @@
+[theme]
+base = "light"
+primaryColor = "#0B4F5E"
+backgroundColor = "#F2F6F7"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#0E2A35"
+borderColor = "#D5DFE3"
+baseRadius = "medium"
+font = "Public Sans:https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&display=swap"
+headingFont = "Bricolage Grotesque:https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&display=swap"
+
+[client]
+toolbarMode = "viewer"
