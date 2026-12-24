@@ -1,130 +1,14 @@
-# ======================================================================
-# DONNÉES & ARTEFACTS
-# ======================================================================
-!/src/data/         # Garde le dossier src/data/ (et tout ce qu'il contient)
-artifacts/
-*.devcontainer/
-
-mlruns/
-*.csv
-# Exception: include sample CSV for batch scoring demo
-!data/synthetic_customers.csv
-
-# Exclusion par défaut des artefacts de modèle
-*.h5
-*.onnx
-*.pt
-*.pth
-*.npy
-data/raw/
-*.zip
-*.claude
-.devcontainer
-
-# Exception: inclure les artefacts de fallback pour déploiement
-!data/processed/*.joblib
-
-
-# ======================================================================
-# PYTHON
-# ======================================================================
 __pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-share/python-wheels/
-*.egg-info/
-.installed.cfg
-*.egg
-MANIFEST
-*.tsv
-
-# Environnements virtuels
 .venv/
-env/
-venv/
-ENV/
-env.bak/
-venv.bak/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
-poetry.lock.hcl
-
-# ======================================================================
-# MLflow / DVC / Hydra
-# ======================================================================
-mlruns/
-.dvc/cache/
-.dvc/tmp/
-.dvc/config.local
-outputs/
-multirun/
-.hydra/
-*.dvc
-!data/raw/*.dvc
-
-# ======================================================================
-# IDÉS & ÉDITEURS
-# ======================================================================
+.env
+.dvc/
+.claude/
 .vscode/
 .idea/
-*.swp
-*.swo
-*~
-.DS_Store
-Thumbs.db
 
-# ======================================================================
-# SECRETS & ENV
-# ======================================================================
-.env
-*.env
-.kaggle/kaggle.json
-config.yaml
-credentials.json
-*.key
-*.pem
-
-# ======================================================================
-# TESTS & COVERAGE
-# ======================================================================
-.coverage
-.pytest_cache/
-htmlcov/
-.tox/
-.nox/
-coverage.xml
-*.cover
-*.py,cover
-
-# ======================================================================
-# DOCKER
-# ======================================================================
-.dockerignore
-docker-compose.override.yml
-
-# ======================================================================
-# JUPYTER / NOTEBOOKS
-# ======================================================================
-.ipynb_checkpoints/
-*.nbconvert.ipynb
-
-# ======================================================================
-# LOGS
-# ======================================================================
-*.log
-logs/
-/artifacts
-/mlruns
+data/*
+!data/synthetic_customers.csv
