@@ -1,5 +1,6 @@
 """Interface Streamlit : streamlit run src/ui/app.py"""
 
+import base64
 import json
 import sys
 from pathlib import Path
@@ -29,6 +30,12 @@ from src.portfolio import (  # noqa: E402
 INK, MUTED, RULE = "#0E2A35", "#56707A", "#D5DFE3"
 PETROL, ORANGE, PALE = "#0B4F5E", "#F26419", "#A9C0C7"
 SHOWN_FACTORS = 7
+ROOM_FOR_VALUES = {"l": 0, "r": 36, "t": 10, "b": 0}
+AUTHOR = "Souleymane Sall"
+CODE = "https://github.com/Souley225/customer-churn-analysis"
+LINKEDIN = "https://www.linkedin.com/in/souleymanes-sall"
+CHOICES = ["Contract", "PaymentMethod", "InternetService"]
+PHONE_OPTIONS = ["PhoneService", "MultipleLines"]
 INTERNET_OPTIONS = [
     "OnlineSecurity",
     "OnlineBackup",
@@ -37,6 +44,9 @@ INTERNET_OPTIONS = [
     "StreamingTV",
     "StreamingMovies",
 ]
+SITUATION = ["PaperlessBilling", "SeniorCitizen", "Dependents"]
+# Champs gardés d'une page à l'autre.
+KEPT = ("client", "source", "tenure", *CHOICES, "services", "situation")
 
 STYLE = f"""<style>
 .block-container {{max-width:1160px; padding-top:4.5rem}}
@@ -53,11 +63,59 @@ h2 {{font-size:1.45rem!important; padding-top:1.4rem!important}}
 .st-key-levers {{background:#DFEAED; border-radius:14px; padding:1.3rem 1.5rem; margin-top:.6rem}}
 .st-key-input h3, .st-key-reasons h3, .st-key-levers h3 {{font-size:1.25rem!important;
   padding-top:0}}
-.st-key-input [data-baseweb=select] > div {{background:#F2F6F7}}
+.st-key-input [data-baseweb=select] > div, .st-key-input [data-testid=stNumberInputContainer],
+.st-key-input [data-testid=stNumberInputContainer] * {{background:#F2F6F7}}
 .group {{font-weight:700; font-size:.82rem; color:{MUTED}; border-top:1px solid {RULE};
   padding-top:.7rem; margin-top:.3rem}}
 .call {{border-left:5px solid {ORANGE}; background:#fff; padding:.8rem 1.1rem}}
 .call b {{color:{INK}}}
+.lead {{font-size:1.1rem; max-width:44rem; margin:0}}
+.st-key-hero {{scroll-margin-top:4.5rem}}
+.st-key-waiting {{border:2px dashed #A9C0C7; border-radius:14px; padding:1.5rem}}
+.st-key-waiting h3 {{font-size:1.25rem!important; padding-top:0}}
+.steps {{display:grid; grid-template-columns:12rem 1fr; margin:0; max-width:52rem}}
+.steps dt, .steps dd {{margin:0; padding:.8rem 0; border-top:1px solid {RULE}}}
+.steps dt {{font-weight:700}}
+.st-key-profile {{position:fixed; top:.6rem; right:1.2rem; width:auto; z-index:999991}}
+.st-key-profile button {{width:2.75rem; height:2.75rem; min-height:0; padding:0; border-radius:50%;
+  background:{PETROL}!important; color:#fff!important; border:0}}
+.st-key-profile button p {{font-weight:700; font-size:.9rem}}
+.st-key-profile button > div > div + div {{display:none}}
+.profile a {{display:flex; align-items:center; gap:.7rem; min-height:2.75rem; color:{INK};
+  text-decoration:none}}
+.profile a:hover {{color:{PETROL}; text-decoration:underline}}
+.profile a i {{width:1.25rem; height:1.25rem; background:currentColor}}
+.profile span {{display:block; color:{MUTED}; font-size:.86rem; margin-bottom:.5rem}}
+.st-key-tabs {{display:none}}
+.legend span {{white-space:nowrap; margin-right:1.2rem}}
+/* Certains graphiques ont une version pour écran étroit : une seule des deux est visible.
+   L'autre garde sa largeur, sinon Plotly la dessine mal quand on tourne le téléphone. */
+@media (min-width:601px) {{[class*=st-key-narrow-] {{position:absolute; width:100%; height:0;
+  overflow:hidden; visibility:hidden}}}}
+@media (max-width:600px) {{[class*=st-key-wide-] {{position:absolute; width:100%; height:0;
+  overflow:hidden; visibility:hidden}}}}
+/* Téléphone et petite tablette : onglets en bas, à portée de pouce. */
+@media (max-width:768px) {{
+  [data-testid=stHeader], [data-testid=stSidebar] {{display:none}}
+  .block-container {{padding:1rem 1rem 7rem}}
+  h1 {{padding:.4rem 3.4rem .6rem 0!important}}
+  .st-key-hero {{scroll-margin-top:1rem}}
+  .st-key-profile {{position:absolute; top:.7rem; right:1rem}}
+  .steps {{grid-template-columns:1fr}}
+  [data-testid=stHorizontalBlock] {{gap:1rem}}
+  .steps dt {{padding-bottom:0}}
+  .steps dd {{border:0; padding-top:.2rem}}
+  .stButton button, .stDownloadButton button, .stLinkButton a, [data-testid=stButtonGroup] button
+    {{min-height:2.75rem}}
+  .st-key-tabs {{display:flex; flex-flow:row nowrap; gap:0; position:fixed; left:0; right:0;
+    bottom:0; width:100%; z-index:999990; background:#fff; border-top:1px solid {RULE};
+    padding:.25rem .25rem calc(.25rem + env(safe-area-inset-bottom))}}
+  .st-key-tabs > * {{flex:1 1 0; min-width:0; width:auto!important}}
+  .st-key-tabs a {{flex-direction:column; justify-content:center; gap:.1rem; min-height:3.2rem;
+    padding:.2rem 0; background:none!important; width:100%}}
+  .st-key-tabs a p {{font-size:.75rem; color:{MUTED}}}
+  .st-key-tabs a span {{color:{MUTED}}}
+}}
 </style>"""
 
 
@@ -74,14 +132,22 @@ def load_results() -> dict[str, Any]:
     return json.loads(RESULTS.read_text(encoding="utf-8"))
 
 
-def customers() -> pd.DataFrame:
-    """Le fichier chargé par l'utilisateur, sinon les clients de démonstration."""
-    if "customers" not in st.session_state:
-        st.session_state["customers"] = pd.read_csv(PORTFOLIO)
-    return st.session_state["customers"]
+def customers() -> pd.DataFrame | None:
+    """Le fichier que l'utilisateur a scoré, None tant qu'il ne l'a pas fait."""
+    return st.session_state.get("customers")
 
 
-@st.cache_data
+def analysed_customers() -> pd.DataFrame:
+    """Les pages d'analyse montrent les clients d'exemple tant qu'aucun fichier n'est scoré."""
+    frame = customers()
+    return pd.read_csv(PORTFOLIO) if frame is None else frame
+
+
+def use_example() -> None:
+    st.session_state.update(customers=pd.read_csv(PORTFOLIO), own_file=False)
+
+
+@st.cache_data(show_spinner="Calcul du risque de chaque client")
 def score_portfolio(frame: pd.DataFrame) -> pd.DataFrame:
     return score(frame, load_model())
 
@@ -129,12 +195,20 @@ def show(fig: go.Figure, height: int, **layout: Any) -> None:
     st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
 
 
+def legend(*items: tuple[str, str], mark: str = "■") -> None:
+    texts = " ".join(
+        f'<span><i style="color:{color};font-style:normal">{mark}</i> {name}</span>'
+        for color, name in items
+    )
+    st.html(f'<div class="legend">{texts}</div>')
+
+
 def horizontal_bars(values: pd.Series, texts: list[str], colors: str | list[str]) -> go.Figure:
     """Barres horizontales, la première valeur en haut, chiffres écrits au bout."""
     fig = go.Figure(
         go.Bar(
             x=values,
-            y=["<br>".join(wrap(str(name), 18)) for name in values.index],
+            y=["<br>".join(wrap(str(name).replace(" :", "\u00a0:"), 18)) for name in values.index],
             orientation="h",
             text=texts,
             textposition="outside",
@@ -151,55 +225,73 @@ def horizontal_bars(values: pd.Series, texts: list[str], colors: str | list[str]
 
 # Page 1 : scorer un client -----------------------------------------------------------------------
 
-BY_HAND, FROM_LIST = "Je saisis ses informations", "Je le choisis dans la liste"
+BY_HAND, FROM_LIST = "Je saisis ses informations", "Je le choisis dans mon fichier"
+
+
+def fill_example() -> None:
+    """Remplit la fiche avec un client à risque élevé. La prédiction reste à demander."""
+    st.session_state.update(
+        tenure=5,
+        Contract="Month-to-month",
+        PaymentMethod="Electronic check",
+        InternetService="Fiber optic",
+        services=["PhoneService"],
+        situation=["PaperlessBilling"],
+    )
 
 
 def customer_form() -> pd.DataFrame:
-    """Fiche client en trois groupes : abonnement, services, profil."""
+    """Fiche vide en trois groupes. Un champ obligatoire non rempli vaut None."""
 
-    def choose(column: str, index: int = 0) -> str:
+    def choose(column: str) -> str | None:
         name, values = CATEGORIES[column]
-        return st.selectbox(name, list(values), index, format_func=lambda v: values[v].capitalize())
+        return st.selectbox(
+            name,
+            list(values),
+            index=None,
+            key=column,
+            placeholder="Choisir",
+            format_func=lambda v: values[v].capitalize(),
+        )
 
-    def pick(title: str, columns: list[str], default: list[str]) -> list[str]:
-        return st.pills(title, columns, selection_mode="multi", default=default, format_func=label)
+    def pick(title: str, columns: list[str], key: str) -> list[str]:
+        kept = [column for column in st.session_state.get(key, []) if column in columns]
+        st.session_state[key] = kept
+        return st.pills(title, columns, selection_mode="multi", key=key, format_func=label)
 
     def group(title: str) -> None:
         st.html(f'<div class="group">{title}</div>')
 
     group("Abonnement")
-    customer: dict[str, Any] = {"tenure": st.slider("Ancienneté (mois)", 0, 72, 5)}
+    customer: dict[str, Any] = {
+        "tenure": st.number_input(
+            "Ancienneté (mois)", 0, 600, value=None, key="tenure", placeholder="Par exemple 5"
+        )
+    }
     customer["Contract"] = choose("Contract")
     customer["PaymentMethod"] = choose("PaymentMethod")
-    online_bill = st.checkbox(label("PaperlessBilling"), value=True)
 
     group("Services")
-    customer["InternetService"] = choose("InternetService", 2)
+    customer["InternetService"] = choose("InternetService")
     options = INTERNET_OPTIONS if customer["InternetService"] != "No" else []
-    chosen = pick(
-        "Options souscrites", ["PhoneService", "MultipleLines", *options], ["PhoneService"]
-    )
+    chosen = pick("Options souscrites", PHONE_OPTIONS + options, "services")
     if "PhoneService" not in chosen:
         chosen = [column for column in chosen if column != "MultipleLines"]
 
     group("Profil")
-    chosen = [*chosen, *pick("Situation", ["SeniorCitizen", "Dependents"], [])]
-    if online_bill:
-        chosen.append("PaperlessBilling")
+    chosen = [*chosen, *pick("Situation", SITUATION, "situation")]
     for column in CATEGORIES:
         customer.setdefault(column, "Yes" if column in chosen else "No")
     return pd.DataFrame([customer])
 
 
-def render_risk(customer: pd.DataFrame, portfolio: pd.DataFrame) -> None:
-    risk = float(load_model().predict(customer)[0])
+def render_risk(customer: pd.DataFrame) -> None:
+    model = load_model()
+    risk = float(model.predict(customer)[0])
     with st.container(key="hero"):
         items = [
             (percent(risk), f"de risque de départ, niveau {risk_level(risk)}"),
-            (
-                percent((portfolio["risk"] < risk).mean()),
-                "des clients du portefeuille ont un risque plus faible",
-            ),
+            (percent(model.average_risk), "de risque pour un client au profil moyen"),
         ]
         if "MonthlyCharges" in customer:
             revenue = float(customer["MonthlyCharges"].iloc[0])
@@ -212,7 +304,7 @@ def main_reasons(effects: pd.Series, raised: bool) -> str:
     ordered = effects.sort_values(ascending=not raised)
     names = [label(str(name)) for name in ordered.index[:2]]
     names = [name if name == "Internet" else name.lower() for name in names]
-    return f"Ce qui fait {'monter' if raised else 'baisser'} son risque : {' et '.join(names)}"
+    return f"Ce qui fait {'monter' if raised else 'baisser'} son risque\u00a0: {' et '.join(names)}"
 
 
 def render_explanation(customer: pd.DataFrame) -> None:
@@ -222,9 +314,8 @@ def render_explanation(customer: pd.DataFrame) -> None:
     risk = float(model.predict(customer)[0])
     st.subheader(main_reasons(effects, risk >= model.average_risk))
     st.write(
-        f"Un client au profil moyen a {percent(model.average_risk)} de risque. Chaque barre montre "
-        "combien de points un critère ajoute ou retire pour arriver au risque de ce client, "
-        f"{percent(risk)}."
+        f"On part du client au profil moyen, {percent(model.average_risk)} de risque. Chaque barre "
+        f"ajoute ou retire des points, jusqu'aux {percent(risk)} de ce client."
     )
     main = effects.iloc[:SHOWN_FACTORS].copy()
     main.index = pd.Index([describe(str(name), values[name]) for name in main.index])
@@ -235,11 +326,11 @@ def render_explanation(customer: pd.DataFrame) -> None:
     fig.add_vline(x=0, line={"color": INK, "width": 1})
     reach = main.abs().max() * 1.6
     fig.update_xaxes(range=[min(main.min() * 1.6, -reach / 2), max(main.max() * 1.6, reach / 3)])
-    st.html(
-        f"<span style='color:{ORANGE}'>■</span> augmente le risque &emsp;"
-        f"<span style='color:{PETROL}'>■</span> réduit le risque"
-    )
-    show(fig, 380)
+    legend((ORANGE, "augmente le risque"), (PETROL, "réduit le risque"))
+    with st.container(key="wide-reasons"):
+        show(fig, 380)
+    with st.container(key="narrow-reasons"):
+        show(go.Figure(fig).update_traces(text=[points(v).removesuffix(" pts") for v in main]), 380)
 
 
 def render_tenure(customer: pd.DataFrame) -> None:
@@ -249,7 +340,9 @@ def render_tenure(customer: pd.DataFrame) -> None:
     now = min(int(clean(customer)["tenure"].iloc[0]), 72)
     later = min(now + 12, 72)
     if later > now:
-        st.subheader(f"Dans {later - now} mois, sans rien changer : {percent(risks[later] / 100)}")
+        st.subheader(
+            f"Dans {later - now} mois, sans rien changer\u00a0: {percent(risks[later] / 100)}"
+        )
     else:
         st.subheader("Son risque selon l'ancienneté")
     fig = go.Figure(
@@ -282,29 +375,42 @@ def render_offers(customer: pd.DataFrame) -> None:
     if offers.empty:
         st.subheader("Aucune offre étudiée ne réduit nettement son risque")
         return
-    st.subheader(f"{offers.index[0]} : son risque tomberait à {percent(offers.iloc[0])}")
+    st.subheader(f"{offers.index[0]}\u00a0: son risque tomberait à {percent(offers.iloc[0])}")
     bars = pd.concat([pd.Series({"Aujourd'hui": risk}), offers])
     fig = horizontal_bars(bars, [percent(v) for v in bars], [ORANGE] + [PETROL] * len(offers))
     fig.update_xaxes(range=[0, bars.max() * 1.15])
-    show(fig, 60 + 45 * len(bars))
+    show(fig, 60 + 45 * len(bars), margin=ROOM_FOR_VALUES)
     st.caption("Risque prédit d'après les clients qui ont déjà cette offre.")
 
 
-def choose_customer(portfolio: pd.DataFrame) -> pd.DataFrame:
-    source = st.radio(
-        "Quel client ?",
-        [BY_HAND, FROM_LIST],
-        horizontal=True,
-        key="source",
-        label_visibility="collapsed",
-    )
-    if source == BY_HAND:
-        return customer_form()
+def predict_by_hand() -> pd.DataFrame | None:
+    st.button("Remplir avec un exemple", icon=":material/edit_note:", on_click=fill_example)
+    customer = customer_form()
+    if st.button("Prédire son risque", type="primary", width="stretch"):
+        missing = [label(column) for column in ["tenure", *CHOICES] if customer[column].isna()[0]]
+        if missing:
+            st.warning(f"Il manque : {', '.join(missing)}.")
+        else:
+            st.session_state.update(predicted=customer, show_result=True)
+    # Une fiche modifiée après coup n'a plus de résultat : il faut relancer la prédiction.
+    return customer if customer.equals(st.session_state.get("predicted")) else None
+
+
+def choose_from_file(frame: pd.DataFrame) -> pd.DataFrame | None:
+    portfolio = score_portfolio(frame)
     names = rank(portfolio, "risk")["client"].tolist()
     if st.session_state.get("client") not in names:
-        st.session_state["client"] = names[0]
-    name = st.selectbox("Numéro de client, du plus au moins risqué", names, key="client")
-    customer = customers()[(portfolio["client"] == name).to_numpy()].head(1)
+        st.session_state["client"] = None
+    name = st.selectbox(
+        "Numéro de client, du plus au moins risqué",
+        names,
+        index=None,
+        key="client",
+        placeholder="Choisir",
+    )
+    if name is None:
+        return None
+    customer = frame[(portfolio["client"] == name).to_numpy()].head(1)
     profile = clean(customer).iloc[0]
     st.table(
         pd.Series(
@@ -320,16 +426,45 @@ def choose_customer(portfolio: pd.DataFrame) -> pd.DataFrame:
     return customer
 
 
+def choose_customer() -> pd.DataFrame | None:
+    """Le client à expliquer, None tant que l'utilisateur n'a rien demandé."""
+    frame = customers()
+    if frame is None:
+        return predict_by_hand()
+    source = st.radio(
+        "Quel client ?",
+        [BY_HAND, FROM_LIST],
+        horizontal=True,
+        key="source",
+        label_visibility="collapsed",
+    )
+    return predict_by_hand() if source == BY_HAND else choose_from_file(frame)
+
+
 def customer_page() -> None:
-    """Saisie à gauche, réponse à droite, leviers en dessous : un fond par rôle."""
-    st.title("Quel est le risque de ce client ?")
-    portfolio = score_portfolio(customers())
+    """Saisie à gauche, réponse à droite une fois demandée, leviers en dessous."""
+    st.title("Ce client va-t-il partir ?")
+    st.html(
+        '<p class="lead">Décrivez le client d\'un opérateur télécom. Le modèle prédit son risque '
+        "de départ, l'explique et compare les offres qui pourraient le retenir.</p>"
+    )
     left, right = st.columns([5, 7], gap="medium")
     with left, st.container(key="input"):
         st.subheader("Le client")
-        customer = choose_customer(portfolio)
+        customer = choose_customer()
+    if customer is None:
+        with right, st.container(key="waiting"):
+            if "predicted" in st.session_state:
+                st.subheader("La fiche a changé")
+                st.write("Relancez la prédiction pour voir le nouveau résultat.")
+            else:
+                st.subheader("Le résultat s'affichera ici")
+                st.write(
+                    "Remplissez la fiche, ou partez de l'exemple, puis demandez la prédiction."
+                )
+        return
     with right:
-        render_risk(customer, portfolio)
+        render_risk(customer)
         with st.container(key="reasons"):
             render_explanation(customer)
     with st.container(key="levers"):
@@ -338,6 +473,12 @@ def customer_page() -> None:
             render_offers(customer)
         with time:
             render_tenure(customer)
+    if st.session_state.pop("show_result", False):
+        # Le bouton est en bas de la fiche : sans cela, le résultat reste hors de l'écran.
+        st.html(
+            "<script>document.querySelector('.st-key-hero').scrollIntoView()</script>",
+            unsafe_allow_javascript=True,
+        )
 
 
 # Page 2 : scorer un fichier ---------------------------------------------------------------
@@ -345,28 +486,28 @@ def customer_page() -> None:
 LEVEL_COLORS = {"élevé": ORANGE, "modéré": "#F9B98F", "faible": PALE}
 
 
-def say_source() -> None:
+def say_source(frame: pd.DataFrame) -> None:
     st.caption(
         "Calculé sur votre fichier."
         if st.session_state.get("own_file")
-        else f"{number(len(customers()))} clients d'un opérateur télécom, données d'IBM. "
-        "Le modèle ne les a pas vus pendant son entraînement. Pour utiliser les vôtres, chargez "
-        "un fichier dans « Scorer un fichier »."
+        else f"Fichier d'exemple : {number(len(frame))} clients d'un opérateur télécom, données "
+        "d'IBM. Le modèle ne les a pas vus pendant son entraînement."
     )
+    if customers() is None:
+        st.caption("Pour analyser vos clients, chargez-les dans « Scorer un fichier ».")
 
 
 def choose_file() -> None:
-    """Remplace les clients de démonstration par un fichier de l'utilisateur."""
-    uploaded = st.file_uploader("Fichier CSV, un client par ligne", type="csv")
-    left, right = st.columns(2)
-    left.download_button(
-        "Télécharger un exemple", PORTFOLIO.read_bytes(), "clients.csv", "text/csv"
-    )
-    if st.session_state.get("own_file") and right.button("Revenir aux clients de démonstration"):
-        for key in ("customers", "own_file"):
-            del st.session_state[key]
-        st.rerun()
-    if uploaded is None or uploaded.file_id == st.session_state.get("file_id"):
+    """Le score se calcule quand l'utilisateur envoie un fichier ou prend l'exemple."""
+    uploaded = st.file_uploader("Votre fichier CSV, un client par ligne", type="csv")
+    st.write("Pas de fichier sous la main ? Essayez avec 1 409 clients d'exemple.")
+    with st.container(horizontal=True):
+        st.button("Scorer le fichier d'exemple", type="primary", on_click=use_example)
+        st.download_button(
+            "Télécharger l'exemple", PORTFOLIO.read_bytes(), "clients.csv", "text/csv"
+        )
+    st.caption("Votre fichier doit avoir les mêmes colonnes que l'exemple.")
+    if uploaded is None:
         return
     try:
         frame = pd.read_csv(uploaded)
@@ -376,14 +517,21 @@ def choose_file() -> None:
     except (ValueError, UnicodeDecodeError) as error:
         st.error(f"Fichier illisible. {error}")
         return
-    st.session_state.update(customers=frame, file_id=uploaded.file_id, own_file=True)
+    st.session_state.update(customers=frame, own_file=True)
     st.rerun()
+
+
+def forget_file() -> None:
+    del st.session_state["customers"]
 
 
 def batch_page() -> None:
     st.title("Scorer un fichier de clients")
-    choose_file()
-    portfolio = score_portfolio(customers())
+    frame = customers()
+    if frame is None:
+        choose_file()
+        return
+    portfolio = score_portfolio(frame)
     ranked = rank(portfolio, "risk")
     levels = ranked["level"].value_counts().reindex(list(RISK_LEVELS), fill_value=0)
     with st.container(key="hero"):
@@ -393,7 +541,8 @@ def batch_page() -> None:
             (number(levels["faible"]), "à risque faible"),
             (percent(ranked["risk"].mean()), "de risque moyen"),
         )
-    say_source()
+    say_source(frame)
+    st.button("Choisir un autre fichier", on_click=forget_file)
 
     st.header("Comment les risques se répartissent")
     fig = go.Figure()
@@ -406,11 +555,7 @@ def batch_page() -> None:
         )
     fig.update_xaxes(title="Risque de départ", ticksuffix=" %", range=[0, 100], showgrid=False)
     fig.update_yaxes(title="Clients")
-    st.html(
-        " &emsp;".join(
-            f"<span style='color:{color}'>■</span> {name}" for name, color in LEVEL_COLORS.items()
-        )
-    )
+    legend(*((color, name) for name, color in LEVEL_COLORS.items()))
     show(fig, 270, barmode="stack")
 
     st.header("Le score de chaque client")
@@ -443,7 +588,7 @@ def batch_page() -> None:
     )
     if picked["selection"]["rows"]:
         name = ranked["client"].iloc[picked["selection"]["rows"][0]]
-        customer = customers()[(portfolio["client"] == name).to_numpy()].head(1)
+        customer = frame[(portfolio["client"] == name).to_numpy()].head(1)
         st.header(f"D'où vient le score du client {name}")
         with st.container(key="reasons"):
             render_explanation(customer)
@@ -538,13 +683,14 @@ def render_campaign(ranked: pd.DataFrame, capacity: int) -> None:
 
 def call_page() -> None:
     st.title("Qui appeler en premier ?")
-    portfolio = score_portfolio(customers())
+    frame = analysed_customers()
+    portfolio = score_portfolio(frame)
     money = bool(portfolio["revenue"].notna().all())
     left, right = st.columns([3, 2], gap="large")
     size = len(portfolio)
     capacity = (
         left.slider(
-            "Combien de clients l'équipe peut-elle appeler ?",
+            "Combien de clients l'équipe peut-elle appeler ?",
             1,
             size,
             max(size // 5, 1),
@@ -630,19 +776,21 @@ def call_page() -> None:
         "text/csv",
     )
     if picked["selection"]["rows"]:
+        if customers() is None:
+            use_example()
         st.session_state["client"] = table.iloc[picked["selection"]["rows"][0]]["Client"]
         st.session_state["source"] = FROM_LIST
         st.switch_page(PAGES["customer"])
 
     if money:
         render_campaign(ranked, capacity)
-    say_source()
+    say_source(frame)
 
 
 # Page 4 : où ça part ----------------------------------------------------------------------
 
 
-def loss_map(groups: pd.DataFrame) -> go.Figure:
+def loss_map(groups: pd.DataFrame, narrow: bool = False) -> go.Figure:
     """Largeur : poids dans le revenu. Hauteur : part perdue. Surface : argent perdu."""
     ordered = groups.sort_values("rate", ascending=False)
     loss_rate = ordered["lost_revenue"] / ordered["revenue"]
@@ -672,10 +820,12 @@ def loss_map(groups: pd.DataFrame) -> go.Figure:
     ):
         if share > 0.1:
             fig.add_annotation(
-                x=x + span / 2,
+                x=x if narrow else x + span / 2,
+                xanchor="left" if narrow else "center",
+                align="left" if narrow else "center",
                 y=100 * y,
                 yanchor="bottom",
-                text=f"<b>{name.replace(', ', '<br>') if span < 25 else name}</b>"
+                text=f"<b>{name.replace(', ', '<br>') if narrow or span < 25 else name}</b>"
                 f"<br>{percent(share)} des pertes",
                 showarrow=False,
                 font={"size": 12},
@@ -685,8 +835,33 @@ def loss_map(groups: pd.DataFrame) -> go.Figure:
     return fig
 
 
+def rate_table(
+    rates: list[list[float]], columns: list[str], rows: list[str], text: list[list[str]]
+) -> go.Figure:
+    fig = go.Figure(
+        go.Heatmap(
+            z=rates,
+            x=columns,
+            y=rows,
+            text=text,
+            texttemplate="%{text}",
+            colorscale=[[0, "#E3ECEF"], [0.4, "#F9C3A2"], [1, ORANGE]],
+            zmin=0,
+            zmax=60,
+            showscale=False,
+            xgap=3,
+            ygap=3,
+            hoverinfo="skip",
+        )
+    )
+    fig.update_yaxes(autorange="reversed", showgrid=False)
+    fig.update_xaxes(showgrid=False, side="top")
+    return fig
+
+
 def loss_page() -> None:
-    portfolio = score_portfolio(customers())
+    frame = analysed_customers()
+    portfolio = score_portfolio(frame)
     known = bool(portfolio["left"].notna().all())
     money = bool(portfolio["revenue"].notna().all())
     word = "perdu" if known else "menacé"
@@ -709,7 +884,9 @@ def loss_page() -> None:
             )
         st.header("La carte des pertes")
         st.write("La surface de chaque bloc est l'argent perdu. En orange, plus de 10 % du total.")
-        show(loss_map(groups), 430, bargap=0)
+        for size in ("wide", "narrow"):
+            with st.container(key=f"{size}-losses"):
+                show(loss_map(groups, narrow=size == "narrow"), 430, bargap=0)
         with st.expander("Tous les groupes"):
             table = groups.reset_index()
             for column in ("rate", "revenue_share", "loss_share"):
@@ -738,33 +915,25 @@ def loss_page() -> None:
     contracts = [name for name in CATEGORIES["Contract"][1].values() if name in cells.index]
     cells, sizes = cells.loc[contracts], sizes.loc[contracts]
     shown = 100 * cells.where(sizes >= 10)
-    fig = go.Figure(
-        go.Heatmap(
-            z=shown,
-            x=cells.columns.astype(str),
-            y=[name.capitalize() for name in contracts],
-            text=[
-                [
-                    f"{percent(rate / 100)}<br>{int(size)} clients"
-                    if size >= 10
-                    else "trop peu<br>de clients"
-                    for rate, size in zip(rates, counts, strict=True)
-                ]
-                for rates, counts in zip(shown.to_numpy(), sizes.to_numpy(), strict=True)
-            ],
-            texttemplate="%{text}",
-            colorscale=[[0, "#E3ECEF"], [0.4, "#F9C3A2"], [1, ORANGE]],
-            zmin=0,
-            zmax=60,
-            showscale=False,
-            xgap=3,
-            ygap=3,
-            hoverinfo="skip",
-        )
-    )
-    fig.update_yaxes(autorange="reversed", showgrid=False)
-    fig.update_xaxes(showgrid=False, side="top")
-    show(fig, 260)
+    text = [
+        [
+            f"{percent(rate / 100)}<br>{int(size)} clients"
+            if size >= 10
+            else "trop peu<br>de clients"
+            for rate, size in zip(rates, counts, strict=True)
+        ]
+        for rates, counts in zip(shown.to_numpy(), sizes.to_numpy(), strict=True)
+    ]
+    periods = list(cells.columns.astype(str))
+    names = [name.capitalize() for name in contracts]
+    with st.container(key="wide-tenure"):
+        show(rate_table(shown.to_numpy().tolist(), periods, names, text), 260)
+    with st.container(key="narrow-tenure"):
+        # Trois contrats tiennent dans la largeur d'un téléphone, pas cinq périodes.
+        flipped = [list(row) for row in zip(*text, strict=True)]
+        heads = [name.replace(" ", "<br>", 1) for name in names]
+        fig = rate_table(shown.to_numpy().T.tolist(), heads, periods, flipped)
+        show(fig.update_traces(textfont={"size": 11}), 340)
 
     st.header("Comparer les groupes")
     column = st.selectbox("Variable", ["tenure", *CATEGORIES], format_func=label)
@@ -815,14 +984,25 @@ def loss_page() -> None:
         if known
         else "Votre fichier ne dit pas qui est parti : ces taux sont ceux que le modèle prédit."
     )
+    say_source(frame)
 
 
-# Page 5 : fiabilité -----------------------------------------------------------------------
+# Page 5 : le projet -----------------------------------------------------------------------
 
 
-def reliability_page() -> None:
+def project_page() -> None:
     results = load_results()
-    st.title("Peut-on se fier au score ?")
+    st.title("Le projet")
+    st.html(
+        '<p class="lead">Prédire le départ des clients d\'un opérateur télécom, de la préparation '
+        "des données à la mise en ligne. Projet de data science et de machine learning réalisé "
+        f"par {AUTHOR}.</p>"
+    )
+    with st.container(horizontal=True):
+        st.link_button("Code sur GitHub", CODE)
+        st.link_button("LinkedIn", LINKEDIN)
+
+    st.header("Peut-on se fier au score ?")
     with st.container(key="hero"):
         figures(
             (
@@ -904,10 +1084,7 @@ def reliability_page() -> None:
         )
     fig.update_xaxes(ticksuffix=" %", rangemode="tozero")
     fig.update_yaxes(autorange="reversed")
-    st.html(
-        f"<span style='color:{ORANGE}'>●</span> départs réels &emsp;"
-        f"<span style='color:{PETROL}'>●</span> départs prédits"
-    )
+    legend((ORANGE, "départs réels"), (PETROL, "départs prédits"), mark="●")
     show(fig, 80 + 50 * len(groups))
 
     st.header("Sur quoi s'appuie-t-il ?")
@@ -916,12 +1093,43 @@ def reliability_page() -> None:
         importance.rename(index=label), [points(v).lstrip("+") for v in importance], PETROL
     )
     fig.update_xaxes(range=[0, importance.max() * 1.2])
-    show(fig, 500)
+    show(fig, 500, margin=ROOM_FOR_VALUES)
     st.caption(
         "Les montants facturés, le sexe et la vie en couple ne sont pas utilisés : "
         "les retirer ne change pas la qualité des prédictions. "
         f"Le niveau « élevé » commence à {percent(RISK_LEVELS['élevé'])} : "
         f"{percent(results['churn_rate_in_high_risk'])} de ces clients sont vraiment partis."
+    )
+
+    st.header("Le modèle")
+    st.write(
+        "C'est une régression logistique, avec une courbe pour l'ancienneté car le risque chute "
+        "surtout les premiers mois. LightGBM, plus complexe, ne fait pas mieux en validation "
+        "croisée. La régression additionne un effet par critère : on peut donc expliquer chaque "
+        "prédiction exactement, sans approximation."
+    )
+    st.write(
+        "Le modèle décrit des associations. Les clients engagés deux ans partent moins, mais "
+        "les données ne disent pas si proposer ce contrat à un client risqué le retiendrait."
+    )
+
+    st.header("De l'entraînement à la mise en ligne")
+    steps = {
+        "Données": "Une commande télécharge les 7 043 clients publiés par IBM. Les valeurs "
+        "inconnues sont refusées.",
+        "Entraînement": "Une commande entraîne le modèle sur 80 % des clients. Une autre le "
+        "mesure sur les 20 % restants et enregistre les chiffres de cette page.",
+        "Contrôles": "À chaque modification, GitHub Actions vérifie le style, les types et "
+        "lance les tests.",
+        "Mise en ligne": "Si tout passe, Render publie la nouvelle version.",
+        "API": "Le modèle répond aussi à d'autres programmes par une API FastAPI, à lancer "
+        "depuis le dépôt.",
+    }
+    rows = "".join(f"<dt>{name}</dt><dd>{text}</dd>" for name, text in steps.items())
+    st.html(f'<dl class="steps">{rows}</dl>')
+    st.caption(
+        "Python, pandas, NumPy, SciPy, scikit-learn, Streamlit, Plotly, FastAPI, pytest, ruff, "
+        "mypy, GitHub Actions"
     )
 
 
@@ -930,18 +1138,56 @@ PAGES = {
     "batch": st.Page(batch_page, title="Scorer un fichier", url_path="fichier"),
     "calls": st.Page(call_page, title="Qui appeler", url_path="appels"),
     "losses": st.Page(loss_page, title="Où ça part", url_path="pertes"),
-    "reliability": st.Page(reliability_page, title="Fiabilité", url_path="fiabilite"),
+    "project": st.Page(project_page, title="Le projet", url_path="projet"),
 }
+# Nom court et icône de chaque page dans la barre du téléphone.
+TABS = {
+    "customer": ("Client", "person"),
+    "batch": ("Fichier", "upload_file"),
+    "calls": ("Appels", "call"),
+    "losses": ("Pertes", "trending_down"),
+    "project": ("Projet", "info"),
+}
+
+
+def profile_menu() -> None:
+    """Rond en haut à droite de chaque page. Il ouvre les liens de l'auteur."""
+    links = ""
+    for name, link, icon in (
+        ("LinkedIn", LINKEDIN, "linkedin"),
+        ("Code sur GitHub", CODE, "github"),
+    ):
+        image = base64.b64encode(Path(f"assets/{icon}.svg").read_bytes()).decode()
+        links += (
+            f'<a href="{link}" target="_blank" rel="noopener"><i style="mask:'
+            f'url(data:image/svg+xml;base64,{image}) center/contain no-repeat"></i>{name}</a>'
+        )
+    initials = "".join(word[0] for word in AUTHOR.split())
+    with st.container(key="profile"), st.popover(initials):
+        st.html(f'<div class="profile"><b>{AUTHOR}</b><span>Auteur du projet</span>{links}</div>')
+
+
+def phone_tabs(current: Any) -> None:
+    with st.container(key="tabs"):
+        for key, (name, icon) in TABS.items():
+            st.page_link(PAGES[key], label=name, icon=f":material/{icon}:")
+    for place, page in enumerate(PAGES.values(), start=1):
+        if page is current:
+            active = f".st-key-tabs > :nth-child({place}) a"
+            st.html(f"<style>{active} p, {active} span {{color:{PETROL}; font-weight:700}}</style>")
 
 
 def main() -> None:
     st.set_page_config(page_title="Risque de départ client", page_icon="📉", layout="wide")
     st.html(STYLE)
     # Réaffecter garde ces choix d'une page à l'autre.
-    for key in ("client", "source"):
+    for key in KEPT:
         if key in st.session_state:
             st.session_state[key] = st.session_state[key]
-    st.navigation(list(PAGES.values()), position="top").run()
+    page = st.navigation(list(PAGES.values()), position="top")
+    profile_menu()
+    page.run()
+    phone_tabs(page)
 
 
 main()

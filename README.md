@@ -12,9 +12,9 @@ Un opérateur télécom perd un quart de ses clients. Ce projet estime le risque
 | Scorer un fichier | Quel est le score de chaque client d'un fichier CSV, et pourquoi ? |
 | Qui appeler | Selon le nombre d'appels possibles, quels clients choisir, et combien d'appels sont rentables ? |
 | Où ça part | Quels contrats, quels services et quelle ancienneté concentrent le revenu perdu ? |
-| Fiabilité | Les prédictions sont-elles justes, dans l'ensemble et dans chaque groupe ? |
+| Le projet | Les prédictions sont-elles justes, comment marche le modèle et comment est-il mis en ligne ? |
 
-Sans fichier chargé, les pages utilisent les 1 409 clients de test. Les scores et la liste d'appels se téléchargent en CSV.
+Les deux pages de score attendent une action : on remplit la fiche d'un client et on demande la prédiction, ou on envoie un fichier. Un client d'exemple et un fichier de 1 409 clients de test permettent d'essayer sans données. Les deux pages d'analyse, « Qui appeler » et « Où ça part », montrent ces clients de test tant qu'aucun fichier n'est chargé. Les scores et la liste d'appels se téléchargent en CSV.
 
 ## Résultats
 
