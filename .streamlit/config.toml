@@ -10,4 +10,4 @@ font = "Public Sans:https://fonts.googleapis.com/css2?family=Public+Sans:wght@40
 headingFont = "Bricolage Grotesque:https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&display=swap"
 
 [client]
-toolbarMode = "viewer"
+toolbarMode = "minimal"
