@@ -84,65 +84,62 @@ def horizontal_bars(values: pd.Series, texts: list[str], colors: str | list[str]
 
 
 def customer_form() -> pd.DataFrame:
+    """Fiche client en trois groupes : abonnement, services, profil."""
+
     def choose(column: str, index: int = 0) -> str:
         name, values = CATEGORIES[column]
         return st.selectbox(name, list(values), index, format_func=lambda v: values[v].capitalize())
 
+    def pick(title: str, columns: list[str], default: list[str]) -> list[str]:
+        return st.pills(title, columns, selection_mode="multi", default=default, format_func=label)
+
+    st.markdown("**Abonnement**")
     left, right = st.columns(2)
     with left:
         customer: dict[str, Any] = {"tenure": st.slider("Ancienneté (mois)", 0, 72, 5)}
+        online_bill = st.checkbox(label("PaperlessBilling"), value=True)
+    with right:
         customer["Contract"] = choose("Contract")
         customer["PaymentMethod"] = choose("PaymentMethod")
-    with right:
-        customer["InternetService"] = choose("InternetService", 2)
-        profile = st.pills(
-            "Profil",
-            ["PaperlessBilling", "SeniorCitizen", "Dependents"],
-            selection_mode="multi",
-            default=["PaperlessBilling"],
-            format_func=label,
-        )
-        has_internet = customer["InternetService"] != "No"
-        services = ["PhoneService", "MultipleLines", *(INTERNET_OPTIONS if has_internet else [])]
-        subscribed = st.pills(
-            "Services souscrits",
-            services,
-            selection_mode="multi",
-            default=["PhoneService"],
-            format_func=label,
-        )
-    chosen = {*profile, *subscribed}
+
+    st.markdown("**Services**")
+    customer["InternetService"] = choose("InternetService", 2)
+    options = INTERNET_OPTIONS if customer["InternetService"] != "No" else []
+    chosen = pick(
+        "Options souscrites", ["PhoneService", "MultipleLines", *options], ["PhoneService"]
+    )
     if "PhoneService" not in chosen:
-        chosen.discard("MultipleLines")
+        chosen = [column for column in chosen if column != "MultipleLines"]
+
+    st.markdown("**Profil**")
+    chosen = [*chosen, *pick("Situation", ["SeniorCitizen", "Dependents"], [])]
+    if online_bill:
+        chosen.append("PaperlessBilling")
     for column in CATEGORIES:
         customer.setdefault(column, "Yes" if column in chosen else "No")
     return pd.DataFrame([customer])
 
 
+def render_risk(customer: pd.DataFrame) -> None:
+    risk = float(load_model().predict(customer)[0])
+    left, right = st.columns(2)
+    left.metric("Risque de départ de ce client", percent(risk))
+    right.metric("Niveau", risk_level(risk).capitalize())
+    st.progress(risk)
+
+
 def render_explanation(customer: pd.DataFrame) -> None:
-    """Risque d'un client, ses causes, puis l'effet prévu de chaque offre."""
     model = load_model()
-    risk = float(model.predict(customer)[0])
     effects = model.explain(customer).iloc[0].sort_values(key=abs, ascending=False)
     values = clean(customer).iloc[0]
-
-    left, middle, right = st.columns(3)
-    left.metric("Risque de départ", percent(risk))
-    middle.metric("Niveau", risk_level(risk).capitalize())
-    right.metric(
-        "Client au profil moyen",
-        percent(model.average_risk),
-        help="Client fictif, moyen sur chaque caractéristique. Point de départ de l'explication.",
-    )
-
-    st.subheader("Pourquoi ce risque ?")
     st.write(
-        f"On part du client au profil moyen ({percent(model.average_risk)}). Chaque barre montre "
-        "combien de points un critère ajoute ou retire. Leur somme donne le risque affiché."
+        f"Un client au profil moyen a {percent(model.average_risk)} de risque. Chaque barre montre "
+        "combien de points un critère ajoute ou retire pour arriver au risque de ce client, "
+        f"{percent(float(model.predict(customer)[0]))}."
     )
     main = effects.iloc[:SHOWN_FACTORS].copy()
     main.index = pd.Index([describe(str(name), values[name]) for name in main.index])
-    main[f"{len(effects) - SHOWN_FACTORS} autres variables"] = effects.iloc[SHOWN_FACTORS:].sum()
+    main[f"{len(effects) - SHOWN_FACTORS} autres critères"] = effects.iloc[SHOWN_FACTORS:].sum()
     fig = horizontal_bars(
         main, [points(v) for v in main], [RAISES if v > 0 else LOWERS for v in main]
     )
@@ -155,7 +152,10 @@ def render_explanation(customer: pd.DataFrame) -> None:
     )
     show(fig, 380)
 
-    st.subheader("Que proposer à ce client ?")
+
+def render_offers(customer: pd.DataFrame) -> None:
+    model = load_model()
+    risk = float(model.predict(customer)[0])
     offers = model.compare_offers(customer).sort_values()
     offers = offers[offers < risk - 0.005]
     if offers.empty:
@@ -166,6 +166,29 @@ def render_explanation(customer: pd.DataFrame) -> None:
     fig.update_xaxes(range=[0, bars.max() * 1.15])
     show(fig, 60 + 45 * len(bars))
     st.caption("Risque prévu d'après les clients qui ont déjà cette offre.")
+
+
+def render_analysis(customer: pd.DataFrame) -> None:
+    """Explication puis offres, chacune dans son cadre."""
+    with st.container(border=True):
+        st.subheader("2. Comprendre ce risque")
+        render_explanation(customer)
+    with st.container(border=True):
+        st.subheader("3. Agir")
+        st.write("Son risque aujourd'hui, puis avec chaque offre qu'il n'a pas encore.")
+        render_offers(customer)
+
+
+def render_customer() -> None:
+    with st.container(border=True):
+        st.subheader("1. Prévoir le risque")
+        st.write("Décrivez un client : son risque se met à jour à chaque changement.")
+        result = st.container()  # au-dessus de la fiche, pour rester visible
+        st.divider()
+        customer = customer_form()
+        with result:
+            render_risk(customer)
+    render_analysis(customer)
 
 
 def render_file() -> None:
@@ -216,9 +239,11 @@ def render_file() -> None:
     )
     if rows := selection["selection"]["rows"]:
         chosen = table.iloc[rows[0]]
-        st.divider()
-        st.subheader(f"Client {chosen['Client']}")
-        render_explanation(customers.loc[[chosen.name]])
+        customer = customers.loc[[chosen.name]]
+        with st.container(border=True):
+            st.subheader(f"1. Risque du client {chosen['Client']}")
+            render_risk(customer)
+        render_analysis(customer)
 
 
 def render_global() -> None:
@@ -317,7 +342,7 @@ def main() -> None:
         ["Un client", "Un fichier", "Ce que le modèle a appris", "Fiabilité"]
     )
     with client:
-        render_explanation(customer_form())
+        render_customer()
     with file:
         render_file()
     with overall:
