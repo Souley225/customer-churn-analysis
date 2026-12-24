@@ -12,7 +12,7 @@ import streamlit as st
 # Streamlit ne met que le dossier de ce fichier dans le chemin d'import.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from src.data import CATEGORIES, clean, describe, label  # noqa: E402
+from src.data import CATEGORIES, FEATURES, clean, describe, label  # noqa: E402
 from src.evaluate import RESULTS  # noqa: E402
 from src.model import RISK_LEVELS, ChurnModel, risk_level  # noqa: E402
 from src.portfolio import (  # noqa: E402
@@ -47,6 +47,14 @@ h2 {{font-size:1.45rem!important; padding-top:1.4rem!important}}
 .figures b {{font:700 1.75rem/1.1 'Bricolage Grotesque'; display:block}}
 .figures div:first-child b {{font-size:3.4rem; line-height:1}}
 .figures span {{font-size:.95rem; max-width:13.5rem; display:block; opacity:.92}}
+.st-key-input, .st-key-reasons {{background:#fff; border:1px solid {RULE}; border-radius:14px;
+  padding:1.3rem 1.4rem}}
+.st-key-levers {{background:#DFEAED; border-radius:14px; padding:1.3rem 1.5rem; margin-top:.6rem}}
+.st-key-input h3, .st-key-reasons h3, .st-key-levers h3 {{font-size:1.25rem!important;
+  padding-top:0}}
+.st-key-input [data-baseweb=select] > div {{background:#F2F6F7}}
+.group {{font-weight:700; font-size:.82rem; color:{MUTED}; border-top:1px solid {RULE};
+  padding-top:.7rem; margin-top:.3rem}}
 .call {{border-left:5px solid {ORANGE}; background:#fff; padding:.8rem 1.1rem}}
 .call b {{color:{INK}}}
 </style>"""
@@ -155,27 +163,26 @@ def customer_form() -> pd.DataFrame:
     def pick(title: str, columns: list[str], default: list[str]) -> list[str]:
         return st.pills(title, columns, selection_mode="multi", default=default, format_func=label)
 
-    left, middle, right = st.columns(3, gap="large")
-    left.markdown("**Abonnement**")
-    with left:
-        customer: dict[str, Any] = {"tenure": st.slider("Ancienneté (mois)", 0, 72, 5)}
-        customer["Contract"] = choose("Contract")
-        customer["PaymentMethod"] = choose("PaymentMethod")
-        online_bill = st.checkbox(label("PaperlessBilling"), value=True)
+    def group(title: str) -> None:
+        st.html(f'<div class="group">{title}</div>')
 
-    with middle:
-        st.markdown("**Services**")
-        customer["InternetService"] = choose("InternetService", 2)
-        options = INTERNET_OPTIONS if customer["InternetService"] != "No" else []
-        chosen = pick(
-            "Options souscrites", ["PhoneService", "MultipleLines", *options], ["PhoneService"]
-        )
+    group("Abonnement")
+    customer: dict[str, Any] = {"tenure": st.slider("Ancienneté (mois)", 0, 72, 5)}
+    customer["Contract"] = choose("Contract")
+    customer["PaymentMethod"] = choose("PaymentMethod")
+    online_bill = st.checkbox(label("PaperlessBilling"), value=True)
+
+    group("Services")
+    customer["InternetService"] = choose("InternetService", 2)
+    options = INTERNET_OPTIONS if customer["InternetService"] != "No" else []
+    chosen = pick(
+        "Options souscrites", ["PhoneService", "MultipleLines", *options], ["PhoneService"]
+    )
     if "PhoneService" not in chosen:
         chosen = [column for column in chosen if column != "MultipleLines"]
 
-    with right:
-        st.markdown("**Profil**")
-        chosen = [*chosen, *pick("Situation", ["SeniorCitizen", "Dependents"], [])]
+    group("Profil")
+    chosen = [*chosen, *pick("Situation", ["SeniorCitizen", "Dependents"], [])]
     if online_bill:
         chosen.append("PaperlessBilling")
     for column in CATEGORIES:
@@ -199,14 +206,24 @@ def render_risk(customer: pd.DataFrame, portfolio: pd.DataFrame) -> None:
         figures(*items)
 
 
+def main_reasons(effects: pd.Series, raised: bool) -> str:
+    """Titre qui nomme les deux critères les plus forts dans le sens du résultat."""
+    ordered = effects.sort_values(ascending=not raised)
+    names = [label(str(name)) for name in ordered.index[:2]]
+    names = [name if name == "Internet" else name.lower() for name in names]
+    return f"Ce qui fait {'monter' if raised else 'baisser'} son risque : {' et '.join(names)}"
+
+
 def render_explanation(customer: pd.DataFrame) -> None:
     model = load_model()
     effects = model.explain(customer).iloc[0].sort_values(key=abs, ascending=False)
     values = clean(customer).iloc[0]
+    risk = float(model.predict(customer)[0])
+    st.subheader(main_reasons(effects, risk >= model.average_risk))
     st.write(
         f"Un client au profil moyen a {percent(model.average_risk)} de risque. Chaque barre montre "
         "combien de points un critère ajoute ou retire pour arriver au risque de ce client, "
-        f"{percent(float(model.predict(customer)[0]))}."
+        f"{percent(risk)}."
     )
     main = effects.iloc[:SHOWN_FACTORS].copy()
     main.index = pd.Index([describe(str(name), values[name]) for name in main.index])
@@ -215,8 +232,8 @@ def render_explanation(customer: pd.DataFrame) -> None:
         main, [points(v) for v in main], [ORANGE if v > 0 else PETROL for v in main]
     )
     fig.add_vline(x=0, line={"color": INK, "width": 1})
-    reach = main.abs().max() * 1.35
-    fig.update_xaxes(range=[min(main.min() * 1.35, -reach / 3), max(main.max() * 1.35, reach / 3)])
+    reach = main.abs().max() * 1.6
+    fig.update_xaxes(range=[min(main.min() * 1.6, -reach / 3), max(main.max() * 1.6, reach / 3)])
     st.html(
         f"<span style='color:{ORANGE}'>■</span> augmente le risque &emsp;"
         f"<span style='color:{PETROL}'>■</span> réduit le risque"
@@ -225,11 +242,15 @@ def render_explanation(customer: pd.DataFrame) -> None:
 
 
 def render_tenure(customer: pd.DataFrame) -> None:
-    st.markdown("**Et s'il reste ?** Son risque prédit au fil des mois, sans rien changer d'autre.")
     months = pd.Series(range(73), name="tenure")
     path = customer.loc[customer.index.repeat(len(months))].reset_index(drop=True)
     risks = 100 * load_model().predict(path.assign(tenure=months))
     now = min(int(clean(customer)["tenure"].iloc[0]), 72)
+    later = min(now + 12, 72)
+    if later > now:
+        st.subheader(f"Dans {later - now} mois, sans rien changer : {percent(risks[later] / 100)}")
+    else:
+        st.subheader("Son risque selon l'ancienneté")
     fig = go.Figure(
         go.Scatter(
             x=months,
@@ -258,8 +279,9 @@ def render_offers(customer: pd.DataFrame) -> None:
     offers = model.compare_offers(customer).sort_values()
     offers = offers[offers < risk - 0.005]
     if offers.empty:
-        st.write("Aucune des offres étudiées ne réduit nettement son risque prédit.")
+        st.subheader("Aucune offre étudiée ne réduit nettement son risque")
         return
+    st.subheader(f"{offers.index[0]} : son risque tomberait à {percent(offers.iloc[0])}")
     bars = pd.concat([pd.Series({"Aujourd'hui": risk}), offers])
     fig = horizontal_bars(bars, [percent(v) for v in bars], [ORANGE] + [PETROL] * len(offers))
     fig.update_xaxes(range=[0, bars.max() * 1.15])
@@ -267,37 +289,54 @@ def render_offers(customer: pd.DataFrame) -> None:
     st.caption("Risque prédit d'après les clients qui ont déjà cette offre.")
 
 
+def choose_customer(portfolio: pd.DataFrame) -> pd.DataFrame:
+    source = st.radio(
+        "Quel client ?",
+        [BY_HAND, FROM_LIST],
+        horizontal=True,
+        key="source",
+        label_visibility="collapsed",
+    )
+    if source == BY_HAND:
+        return customer_form()
+    names = rank(portfolio, "risk")["client"].tolist()
+    if st.session_state.get("client") not in names:
+        st.session_state["client"] = names[0]
+    name = st.selectbox("Numéro de client, du plus au moins risqué", names, key="client")
+    customer = customers()[(portfolio["client"] == name).to_numpy()].head(1)
+    profile = clean(customer).iloc[0]
+    st.table(
+        pd.Series(
+            {
+                label(column): f"{profile[column]} mois"
+                if column == "tenure"
+                else CATEGORIES[column][1][profile[column]]
+                for column in FEATURES
+            },
+            name="Valeur",
+        )
+    )
+    return customer
+
+
 def customer_page() -> None:
+    """Saisie à gauche, réponse à droite, leviers en dessous : un fond par rôle."""
     st.title("Quel est le risque de ce client ?")
     portfolio = score_portfolio(customers())
-    source = st.radio("Quel client ?", [BY_HAND, FROM_LIST], horizontal=True, key="source")
-    st.header("1. Prédire son risque")
-    if source == FROM_LIST:
-        ranked = rank(portfolio, "risk")
-        names = ranked["client"].tolist()
-        if st.session_state.get("client") not in names:
-            st.session_state["client"] = names[0]
-        name = st.selectbox("Numéro de client, du plus au moins risqué", names, key="client")
-        customer = customers()[(portfolio["client"] == name).to_numpy()].head(1)
-        profile = clean(customer).iloc[0]
-        st.write(
-            " · ".join(
-                describe(column, profile[column])
-                for column in ("tenure", "Contract", "InternetService", "PaymentMethod")
-            )
-        )
+    left, right = st.columns([5, 7], gap="medium")
+    with left, st.container(key="input"):
+        st.subheader("Le client")
+        customer = choose_customer(portfolio)
+    with right:
         render_risk(customer, portfolio)
-    else:
-        result = st.container()  # au-dessus de la fiche, pour rester visible
-        customer = customer_form()
-        with result:
-            render_risk(customer, portfolio)
-    st.header("2. Comprendre ce risque")
-    render_explanation(customer)
-    render_tenure(customer)
-    st.header("3. Agir")
-    st.write("Son risque aujourd'hui, puis avec chaque offre qu'il n'a pas encore.")
-    render_offers(customer)
+        with st.container(key="reasons"):
+            render_explanation(customer)
+    with st.container(key="levers"):
+        offers, time = st.columns(2, gap="large")
+        with offers:
+            render_offers(customer)
+        with time:
+            render_tenure(customer)
 
 
 # Page 2 : scorer un fichier ---------------------------------------------------------------
@@ -405,7 +444,8 @@ def batch_page() -> None:
         name = ranked["client"].iloc[picked["selection"]["rows"][0]]
         customer = customers()[(portfolio["client"] == name).to_numpy()].head(1)
         st.header(f"D'où vient le score du client {name}")
-        render_explanation(customer)
+        with st.container(key="reasons"):
+            render_explanation(customer)
         if st.button("Ouvrir sa fiche complète"):
             st.session_state.update(client=name, source=FROM_LIST)
             st.switch_page(PAGES["customer"])
